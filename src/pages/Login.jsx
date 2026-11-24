@@ -97,9 +97,9 @@ export default function Login({ onLoginSuccess }) {
           <div className="absolute bottom-[-10%] left-[-10%] w-96 h-96 bg-amber-300/25 rounded-full blur-3xl"></div>
           
           <div className="relative z-10 text-center px-12 text-white">
-            <h1 className="text-5xl font-black mb-6 tracking-tight">ایاز محمدی</h1>
+            <h1 className="text-5xl font-black mb-6 tracking-tight">گدام</h1>
             <p className="text-xl text-orange-50 font-medium leading-relaxed">
-              سیستم مدیریت یکپارچه شرکت نرم‌افزاری
+                                   سیستم مدیریتی یکپارچه خرید و فروش
             </p>
             <div className="mt-12 flex justify-center gap-4">
               <div className="w-2 h-2 rounded-full bg-white/50"></div>

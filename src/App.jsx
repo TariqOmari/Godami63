@@ -18,11 +18,13 @@ import Notification from './pages/Notification'; // Import the Notification comp
 import Expenses from './pages/Expenses'; // Import the Expenses component
 import Admin from './pages/Admin'; // Import the Admin component
 import IncomesReport from './pages/IncomesReport';
+import { LanguageProvider } from './i18n';
 
 export default function App() {
   return (
-    <div>
-      <Router>
+    <LanguageProvider>
+      <div>
+        <Router>
         <Routes>
           {/* Public Route - Anyone can access */}
           <Route path="/login" element={<Login />} />
@@ -187,7 +189,8 @@ export default function App() {
         </Routes>
 
 
-      </Router>
-    </div>
+        </Router>
+      </div>
+    </LanguageProvider>
   )
 }

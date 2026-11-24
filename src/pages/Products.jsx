@@ -850,9 +850,12 @@ export default function Inventory() {
 /* ============================================================
    PRODUCT CARD
    ============================================================ */
+/* ============================================================
+   PRODUCT CARD (ULTRA COMPACT)
+   ============================================================ */
 function ProductCard({ product, onDetails, onPay, onCalc, onBill, onRestock, onEdit, onDelete }) {
   const stock = getStock(product);
-  const remConv   = getBothCurrencies(product, 'remaining_amount');
+  const remConv = getBothCurrencies(product, 'remaining_amount');
   const meta = PAYMENT_META[product.payment_type] || PAYMENT_META.cash;
   const PayIcon = meta.icon;
   const isOutOfStock = stock.isOutOfStock;
@@ -867,10 +870,6 @@ function ProductCard({ product, onDetails, onPay, onCalc, onBill, onRestock, onE
     return sum;
   }, [product.final_price_afn, product.restock_records]);
 
-  const totalPriceUsd = useMemo(() => {
-    return convertCurrency(totalPriceAfn, 'AFN', product.exchange_rate || 1).usd;
-  }, [totalPriceAfn, product.exchange_rate]);
-
   const getPriceUnitName = () => {
     if (product.price_mode === 'sub_module') return product.sub_module_name;
     if (product.price_mode === 'sub_sub_module') return product.sub_sub_module_name;
@@ -882,179 +881,139 @@ function ProductCard({ product, onDetails, onPay, onCalc, onBill, onRestock, onE
 
   const hasDifferentPrices = useMemo(() => {
     if (!product.restock_records || product.restock_records.length === 0) return false;
-    
-    return product.restock_records.some(
-      r => Number(r.price) !== Number(product.price)
-    );
+    return product.restock_records.some(r => Number(r.price) !== Number(product.price));
   }, [product.restock_records, product.price]);
 
   return (
-    <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden hover:shadow transition-all flex flex-col relative">
-
-      <div className="relative h-32 bg-gray-50 overflow-hidden">
-        {product.photo_url ? (
-          <img src={product.photo_url} alt={product.name} className="w-full h-full object-cover" />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <div className="w-12 h-12 rounded-xl bg-slate-200 text-slate-600 flex items-center justify-center font-bold text-xl">
+    <div className="bg-white rounded-lg border border-gray-100 shadow-sm hover:shadow transition-all flex flex-col relative overflow-hidden">
+      
+      {/* HEADER: Image + Info */}
+      <div className="flex gap-2 p-2 border-b border-gray-50">
+        <div className="relative w-12 h-12 shrink-0 rounded-md bg-gray-50 overflow-hidden">
+          {product.photo_url ? (
+            <img src={product.photo_url} alt={product.name} className="w-full h-full object-cover" />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center bg-slate-100 text-slate-500 font-bold text-sm">
               {product.name?.charAt(0).toUpperCase()}
             </div>
-          </div>
-        )}
-
-        {product.category && (
-          <div className="absolute top-1.5 right-1.5 bg-white/90 backdrop-blur px-1.5 py-0.5 rounded text-[9px] font-bold text-slate-700 flex items-center gap-1 shadow-sm">
-            <Tag size={8} /> {product.category}
-          </div>
-        )}
-
-        {isOutOfStock && (
-          <div className="absolute top-1.5 left-1.5 bg-rose-500 text-white px-1.5 py-0.5 rounded text-[9px] font-bold flex items-center gap-1 shadow">
-            <AlertCircle size={8} /> ناموجود
-          </div>
-        )}
-      </div>
-
-      <div className="p-3 space-y-2 flex-1 flex flex-col">
-        <div className="flex items-center gap-1.5 truncate">
-          <p className="font-bold text-gray-800 text-sm truncate">{product.name}</p>
-          {product.supplier?.supplier_name && (
-            <p className="text-[10px] text-black truncate shrink-0">
-              (تامین کننده: {product.supplier.supplier_name})
-            </p>
+          )}
+          {isOutOfStock && (
+            <div className="absolute inset-0 bg-white/70 backdrop-blur-[1px] flex items-center justify-center">
+              <span className="text-[7px] font-bold text-rose-600 bg-rose-50 px-1 rounded">ناموجود</span>
+            </div>
           )}
         </div>
-
-        {(product.module_name || product.sub_module_name) && (
-          <div className="bg-gray-50 rounded-lg p-2">
-            <p className="text-[9px] text-gray-500 font-bold mb-0.5 flex items-center gap-1">
-              <Info size={8} /> بسته‌بندی
-            </p>
-            <p className="text-[10px] text-gray-700 font-bold leading-tight">
-              1 {product.module_name}
-              {product.sub_module_name && ` = ${product.sub_module_qty || 1} ${product.sub_module_name}`}
-              {product.sub_sub_module_name && ` = ${product.sub_sub_module_qty || 1} ${product.sub_sub_module_name}`}
-            </p>
-          </div>
-        )}
-
-        <div className="grid grid-cols-3 gap-1">
-          <div className="bg-blue-50 border border-blue-100 rounded-md p-1.5 text-center">
-            <div className="flex items-center justify-center gap-0.5 text-[8px] font-bold text-blue-700 mb-0.5">
-              <Boxes size={8} /> <span className="truncate">{product.module_name}</span>
-            </div>
-            <div className="text-xs font-black text-blue-800">
-              <span className="text-[8px] text-blue-500 mr-0.5">موجودی:</span>
-              {Number(stock.cartons.total).toLocaleString()}
-            </div>
-          </div>
-
-          {product.sub_module_name ? (
-            <div className="bg-cyan-50 border border-cyan-100 rounded-md p-1.5 text-center">
-              <div className="flex items-center justify-center gap-0.5 text-[8px] font-bold text-cyan-700 mb-0.5">
-                <Layers size={8} /> <span className="truncate">{product.sub_module_name}</span>
-              </div>
-              <div className="text-xs font-black text-cyan-800">
-                <span className="text-[8px] text-cyan-500 mr-0.5">موجودی:</span>
-                {Number(stock.cans.total).toLocaleString()}
-              </div>
-              {stock.cans.loose > 0 && (
-                <div className="text-[9px] text-cyan-600 font-bold mt-0.5">
-                  {stock.cans.loose} {product.sub_module_name} لخت از یک {product.module_name}
-                </div>
-              )}
-            </div>
-          ) : <div className="bg-gray-50 rounded-md p-1 text-center text-[9px] text-gray-400 italic flex items-center justify-center">—</div>}
-
-          {product.sub_sub_module_name ? (
-            <div className="bg-emerald-50 border border-emerald-100 rounded-md p-1.5 text-center">
-              <div className="flex items-center justify-center gap-0.5 text-[8px] font-bold text-emerald-700 mb-0.5">
-                <Package size={8} /> <span className="truncate">{product.sub_sub_module_name}</span>
-              </div>
-              <div className="text-xs font-black text-emerald-800">
-                <span className="text-[8px] text-emerald-500 mr-0.5">موجودی:</span>
-                {Number(stock.pieces.total).toLocaleString()}
-              </div>
-              {stock.pieces.loose > 0 && (
-                <div className="text-[9px] text-emerald-600 font-bold mt-0.5">
-                  {stock.pieces.loose} {product.sub_sub_module_name} لخت از یک {product.sub_module_name}
-                </div>
-              )}
-            </div>
-          ) : <div className="bg-gray-50 rounded-md p-1 text-center text-[9px] text-gray-400 italic flex items-center justify-center">—</div>}
-        </div>
-
-        <div className="pt-1.5 border-t border-gray-100 flex items-start justify-between">
-          <span className="text-[9px] text-gray-500 font-bold mt-0.5">قیمت کل: </span>
-          <div className="text-left flex flex-col items-end">
-            <p className="font-black text-gray-800 text-xs">
-              {totalPriceAfn.toLocaleString()} <span className="text-[9px]">AFN</span>
-            </p>
-            
-            {hasDifferentPrices ? (
-              <p className="text-[9px] text-rose-600 font-bold mt-0.5 flex items-center gap-1">
-                <AlertCircle size={9} /> قیمت‌ها متفاوت است
-              </p>
-            ) : (
-              unitLabel && (
-                <p className="text-[9px] text-gray-500 font-medium mt-0.5">
-                  فی {unitLabel}: {unitPrice.toLocaleString()} AFN
-                </p>
-              )
+        
+        <div className="flex-1 min-w-0 flex flex-col justify-center">
+          <p className="font-bold text-gray-800 text-[11px] truncate leading-tight">{product.name}</p>
+          {product.supplier?.supplier_name && (
+            <p className="text-[8px] text-gray-500 truncate mt-0.5">تامین: {product.supplier.supplier_name}</p>
+          )}
+          <div className="flex items-center gap-1 mt-1">
+            {product.category && (
+              <span className="bg-slate-100 text-slate-600 px-1 py-0.5 rounded text-[7px] font-bold truncate max-w-[60px]">
+                {product.category}
+              </span>
             )}
-            
+            {product.assigned_loan_return_date && Number(product.remaining_amount) > 0 && (
+              <span className="text-[7px] font-bold text-amber-600 flex items-center gap-0.5">
+                <Calendar size={7} /> {product.assigned_loan_return_date}
+              </span>
+            )}
           </div>
         </div>
+      </div>
 
-        <div className="flex items-center justify-between mt-auto pt-1.5">
-          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${meta.bg} ${meta.textColor} ${meta.border}`}>
+      {/* BODY: Stock & Packaging */}
+      <div className="p-2 space-y-1.5 flex-1 flex flex-col justify-between">
+        
+        {/* Packaging Info */}
+        <div className="text-[9px] text-gray-600 flex items-center gap-1 font-medium bg-gray-50/50 rounded px-1 py-0.5">
+          <Info size={8} className="text-gray-400" />
+          <span className="truncate">
+            1 {product.module_name} = {product.sub_module_qty || 1} {product.sub_module_name}
+            {product.sub_sub_module_name && ` = ${product.sub_sub_module_qty || 1} ${product.sub_sub_module_name}`}
+          </span>
+        </div>
+
+        {/* Compact Stock Rows */}
+       <div className="flex gap-1 text-[8px] font-bold">
+  <div className="flex-1 bg-blue-50 text-blue-800 rounded px-1 py-1 flex flex-col items-center justify-center">
+    <span className="truncate w-full text-center">
+      <span className="text-blue-500/70 font-normal">موجودی </span>
+      {product.module_name}
+    </span>
+    <span className="text-[11px] text-blue-900">{Number(stock.cartons.total).toLocaleString()}</span>
+  </div>
+
+  {product.sub_module_name && (
+    <div className="flex-1 bg-cyan-50 text-cyan-800 rounded px-1 py-1 flex flex-col items-center justify-center">
+      <span className="truncate w-full text-center">
+        <span className="text-cyan-500/70 font-normal">موجودی </span>
+        {product.sub_module_name}
+      </span>
+      <span className="text-[11px] text-cyan-900">{Number(stock.cans.total).toLocaleString()}</span>
+    </div>
+  )}
+
+  {product.sub_sub_module_name && (
+    <div className="flex-1 bg-emerald-50 text-emerald-800 rounded px-1 py-1 flex flex-col items-center justify-center">
+      <span className="truncate w-full text-center">
+        <span className="text-emerald-500/70 font-normal">موجودی </span>
+        {product.sub_sub_module_name}
+      </span>
+      <span className="text-[11px] text-emerald-900">{Number(stock.pieces.total).toLocaleString()}</span>
+    </div>
+  )}
+</div>
+
+        {/* Price Row */}
+        <div className="flex items-end justify-between pt-1 border-t border-gray-100">
+          <div className="flex flex-col">
+            <span className="text-[8px] text-gray-500 font-bold">قیمت کل:</span>
+            <span className="font-black text-gray-800 text-[11px]">
+              {totalPriceAfn.toLocaleString()} <span className="text-[8px]">AFN</span>
+            </span>
+          </div>
+          {hasDifferentPrices ? (
+            <span className="text-[8px] text-rose-600 font-bold flex items-center gap-0.5">
+              <AlertCircle size={8} /> متفاوت
+            </span>
+          ) : (
+            unitLabel && (
+              <span className="text-[8px] text-gray-500 font-medium">
+                فی {unitLabel}: {unitPrice.toLocaleString()}
+              </span>
+            )
+          )}
+        </div>
+      </div>
+
+      {/* FOOTER: Status & Actions */}
+      <div className="px-2 py-1.5 bg-gray-50 flex items-center justify-between border-t border-gray-100">
+        <div className="flex items-center gap-1">
+          <span className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[8px] font-bold border ${meta.bg} ${meta.textColor} ${meta.border}`}>
             <PayIcon size={8} /> {meta.text}
           </span>
           {Number(product.remaining_amount) > 0 && (
-            <span className="text-[9px] font-bold text-rose-600">
+            <span className="text-[8px] font-bold text-rose-600 bg-rose-50 px-1 py-0.5 rounded border border-rose-100">
               بدهی: {remConv.afn.toLocaleString()}
             </span>
           )}
         </div>
+      </div>
 
-        {product.assigned_loan_return_date && Number(product.remaining_amount) > 0 && (
-          <div className="text-[9px] font-bold text-amber-600 flex items-center gap-1">
-            <Calendar size={9} /> برگشت قرض: {product.assigned_loan_return_date}
-          </div>
+      {/* ACTION BUTTONS (Icons Only) */}
+      <div className="flex items-center justify-between p-1 border-t border-gray-100 bg-white">
+        <button onClick={onDetails} className="p-1 rounded text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors" title="جزئیات"><Info size={12} /></button>
+        <button onClick={onRestock} className="p-1 rounded text-emerald-400 hover:text-emerald-700 hover:bg-emerald-50 transition-colors" title="افزایش"><PackagePlus size={12} /></button>
+        <button onClick={onBill} className="p-1 rounded text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors" title="صورتحساب"><FileText size={12} /></button>
+        {Number(product.remaining_amount) > 0 && (
+          <button onClick={onPay} className="p-1 rounded text-amber-400 hover:text-amber-700 hover:bg-amber-50 transition-colors" title="پرداخت"><HandCoins size={12} /></button>
         )}
-
-        <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-gray-100">
-          <button onClick={onDetails}
-            className="p-1 rounded bg-slate-50 text-slate-600 hover:bg-slate-100 transition-all flex-1 flex justify-center" title="جزئیات">
-            <Info size={13} />
-          </button>
-          <button onClick={onRestock}
-            className="p-1 rounded bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-all flex-1 flex justify-center" title="افزایش موجودی">
-            <PackagePlus size={13} />
-          </button>
-          <button onClick={onBill}
-            className="p-1 rounded bg-slate-50 text-slate-600 hover:bg-slate-100 transition-all flex-1 flex justify-center" title="صورتحساب">
-            <FileText size={13} />
-          </button>
-          {Number(product.remaining_amount) > 0 && (
-            <button onClick={onPay}
-              className="p-1 rounded bg-amber-50 text-amber-600 hover:bg-amber-100 transition-all flex-1 flex justify-center" title="پرداخت">
-              <HandCoins size={13} />
-            </button>
-          )}
-          <button onClick={onCalc}
-            className="p-1 rounded bg-slate-50 text-slate-600 hover:bg-slate-100 transition-all flex-1 flex justify-center" title="محاسبه">
-            <Calculator size={13} />
-          </button>
-          <button onClick={onEdit}
-            className="p-1 rounded bg-slate-50 text-slate-600 hover:bg-slate-100 transition-all flex-1 flex justify-center" title="ویرایش">
-            <Pencil size={13} />
-          </button>
-          <button onClick={onDelete}
-            className="p-1 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all flex-1 flex justify-center" title="حذف">
-            <Trash2 size={13} />
-          </button>
-        </div>
+        <button onClick={onCalc} className="p-1 rounded text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors" title="محاسبه"><Calculator size={12} /></button>
+        <button onClick={onEdit} className="p-1 rounded text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors" title="ویرایش"><Pencil size={12} /></button>
+        <button onClick={onDelete} className="p-1 rounded text-rose-400 hover:text-rose-700 hover:bg-rose-50 transition-colors" title="حذف"><Trash2 size={12} /></button>
       </div>
     </div>
   );
