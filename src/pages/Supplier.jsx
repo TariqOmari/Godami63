@@ -724,7 +724,6 @@ function SupplierDetailsModal({ supplier, apiBase, getAuthHeaders, onClose, onTo
                                   <p className="text-sm font-bold text-gray-800 truncate max-w-[150px]">
                                     {b.product_name}
                                   </p>
-                                  <p className="text-[10px] text-gray-400">{b.category || '—'}</p>
                                 </td>
                                 <td className="px-3 py-3">
                                   <div className="text-sm font-bold text-gray-800">

@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  Plus, Search, Pencil, Trash2, X, AlertCircle, Package, Barcode, Tag,
-  Calculator, Boxes, Loader2, DollarSign, Calendar, Image as ImageIcon,
-  Upload, Wallet, HandCoins, CheckCircle2, Clock, FileText, Download,
+  Plus, Search, Pencil, Trash2, X, AlertCircle, Package, Barcode, Camera, Tag,
+  Calculator, Boxes, Loader2, DollarSign, Calendar,
+  Wallet, HandCoins, CheckCircle2, Clock, FileText, Download,
   Printer, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Layers, Info,
   Warehouse, Receipt, ShoppingCart, PackagePlus,
 } from 'lucide-react';
 import axios from 'axios';
+import { Html5Qrcode } from 'html5-qrcode';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import DashboardLayout from '../components/DashboardLayout';
@@ -195,7 +196,12 @@ const getStock = (product) => {
 
   return {
     cartons: { total: totalCartons, full: totalCartons, loose: 0 },
-    cans: { total: totalCans, full: fullCartonsFromCans, loose: looseCans },
+    cans: {
+      total: totalCans,
+      full: fullCartonsFromCans,
+      packed: fullCartonsFromCans * cansPerCarton,
+      loose: looseCans,
+    },
     pieces: { total: totalPieces, full: fullCansFromPieces, loose: loosePieces },
     isOutOfStock: totalCartons === 0 && totalCans === 0 && totalPieces === 0
   };
@@ -885,36 +891,21 @@ function ProductCard({ product, onDetails, onPay, onCalc, onBill, onRestock, onE
   }, [product.restock_records, product.price]);
 
   return (
-    <div className="bg-white rounded-lg border border-gray-100 shadow-sm hover:shadow transition-all flex flex-col relative overflow-hidden">
+    <div className="bg-white rounded-xl border border-gray-200 shadow-md hover:shadow-xl transition-all flex flex-col relative overflow-hidden">
       
-      {/* HEADER: Image + Info */}
-      <div className="flex gap-2 p-2 border-b border-gray-50">
-        <div className="relative w-12 h-12 shrink-0 rounded-md bg-gray-50 overflow-hidden">
-          {product.photo_url ? (
-            <img src={product.photo_url} alt={product.name} className="w-full h-full object-cover" />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center bg-slate-100 text-slate-500 font-bold text-sm">
-              {product.name?.charAt(0).toUpperCase()}
-            </div>
-          )}
-          {isOutOfStock && (
-            <div className="absolute inset-0 bg-white/70 backdrop-blur-[1px] flex items-center justify-center">
-              <span className="text-[7px] font-bold text-rose-600 bg-rose-50 px-1 rounded">ناموجود</span>
-            </div>
-          )}
-        </div>
-        
-        <div className="flex-1 min-w-0 flex flex-col justify-center">
-          <p className="font-bold text-gray-800 text-[11px] truncate leading-tight">{product.name}</p>
+      {/* HEADER: Product + Info */}
+      <div className="p-2 border-b border-gray-50">
+        <div className="min-w-0 flex flex-col justify-center">
+          <div className="flex items-center justify-between gap-1">
+            <p className="font-extrabold text-gray-900 text-xs truncate leading-tight">{product.name}</p>
+            {isOutOfStock && (
+              <span className="text-[7px] font-bold text-rose-600 bg-rose-50 px-1 rounded shrink-0">ناموجود</span>
+            )}
+          </div>
           {product.supplier?.supplier_name && (
             <p className="text-[8px] text-gray-500 truncate mt-0.5">تامین: {product.supplier.supplier_name}</p>
           )}
           <div className="flex items-center gap-1 mt-1">
-            {product.category && (
-              <span className="bg-slate-100 text-slate-600 px-1 py-0.5 rounded text-[7px] font-bold truncate max-w-[60px]">
-                {product.category}
-              </span>
-            )}
             {product.assigned_loan_return_date && Number(product.remaining_amount) > 0 && (
               <span className="text-[7px] font-bold text-amber-600 flex items-center gap-0.5">
                 <Calendar size={7} /> {product.assigned_loan_return_date}
@@ -947,12 +938,17 @@ function ProductCard({ product, onDetails, onPay, onCalc, onBill, onRestock, onE
   </div>
 
   {product.sub_module_name && (
-    <div className="flex-1 bg-cyan-50 text-cyan-800 rounded px-1 py-1 flex flex-col items-center justify-center">
+    <div className="flex-1 bg-cyan-50 text-cyan-900 rounded-lg border border-cyan-200 shadow-sm px-1 py-1.5 flex flex-col items-center justify-center">
       <span className="truncate w-full text-center">
         <span className="text-cyan-500/70 font-normal">موجودی </span>
         {product.sub_module_name}
       </span>
-      <span className="text-[11px] text-cyan-900">{Number(stock.cans.total).toLocaleString()}</span>
+      <span className="text-xs font-extrabold text-cyan-950">{Number(stock.cans.total).toLocaleString()}</span>
+      {stock.cans.loose > 0 && (
+        <span className="mt-1 rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-extrabold text-amber-900 shadow-sm">
+          {Number(stock.cans.loose).toLocaleString()} {product.sub_module_name} لخت
+        </span>
+      )}
     </div>
   )}
 
@@ -1640,6 +1636,73 @@ function RestockModal({ product, onClose, onSaved }) {
   );
 }
 
+function ProductBarcodeCamera({ onScanned, onClose }) {
+  const [error, setError] = useState('');
+  const onScannedRef = useRef(onScanned);
+  onScannedRef.current = onScanned;
+
+  useEffect(() => {
+    let scanner;
+    let cancelled = false;
+    let scanHandled = false;
+
+    const startScanner = async () => {
+      scanner = new Html5Qrcode('product-barcode-camera-reader');
+      try {
+        await scanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 250, height: 150 } },
+          async (decodedText) => {
+            if (cancelled || scanHandled) return;
+            scanHandled = true;
+            try {
+              if (scanner.isScanning) await scanner.stop();
+            } catch (scanError) {
+              console.error('Failed to stop product barcode scanner', scanError);
+            }
+            if (!cancelled) onScannedRef.current(decodedText);
+          },
+          () => {},
+        );
+      } catch (scanError) {
+        console.error('Failed to start product barcode scanner', scanError);
+        if (!cancelled) setError('دوربین باز نشد. اجازه دسترسی دوربین را بررسی کنید.');
+      }
+    };
+
+    const startup = startScanner();
+
+    return () => {
+      cancelled = true;
+      if (!scanner) return;
+      startup
+        .then(async () => {
+          if (scanner.isScanning) await scanner.stop();
+          scanner.clear();
+        })
+        .catch((scanError) => console.error('Failed to clean up product barcode scanner', scanError));
+    };
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+      <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+        <div className="flex items-center justify-between bg-slate-800 p-4 text-white">
+          <h3 className="flex items-center gap-2 font-bold"><Camera size={18} /> اسکن بارکد محصول</h3>
+          <button type="button" onClick={onClose} className="rounded-lg bg-white/20 p-1.5 hover:bg-white/30" aria-label="بستن">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="space-y-3 p-4">
+          <div id="product-barcode-camera-reader" className="min-h-64 overflow-hidden rounded-xl bg-black" />
+          {error && <p className="text-sm font-medium text-rose-600">{error}</p>}
+          <p className="text-center text-xs text-gray-500">بارکد را مقابل دوربین عقب بگیرید.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ============================================================
    BILL FORM — AUTO-CALCULATES SUB UNITS
    ============================================================ */
@@ -1649,7 +1712,6 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
   const emptyForm = () => ({
     supplier_id: '',
     name: '',
-    category: '',
     barcode: '',
     module_name: '',
     sub_module_name: '',
@@ -1660,7 +1722,7 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
     price: '',
     expenses: '',
     currency: 'AFN',
-    exchange_rate: '',
+    exchange_rate: '65',
     stock_entry_date: getTodayPersian(),
     production_date: '',
     expiry_date: '',
@@ -1684,7 +1746,6 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
       ? {
           supplier_id: editProduct.supplier_id || '',
           name: editProduct.name || '',
-          category: editProduct.category || '',
           barcode: editProduct.barcode || '',
           module_name: editProduct.module_name || '',
           sub_module_name: editProduct.sub_module_name || '',
@@ -1695,7 +1756,7 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
           price: editProduct.price || '',
           expenses: editProduct.expenses ?? '',
           currency: editProduct.currency || 'AFN',
-          exchange_rate: editProduct.exchange_rate || '',
+          exchange_rate: editProduct.exchange_rate || '65',
           stock_entry_date: editProduct.stock_entry_date || getTodayPersian(),
           production_date: persianToEnglishDate(editProduct.production_date) || '',
           expiry_date: persianToEnglishDate(editProduct.expiry_date) || '',
@@ -1714,22 +1775,27 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
       : emptyForm()
   );
   const [cartonQty, setCartonQty] = useState(isEdit ? Math.max(1, Number(editProduct?.final_qty) || 1) : 1);
-  const [photo, setPhoto] = useState(null);
-  const [photoPreview, setPhotoPreview] = useState(editProduct?.photo_url || null);
 
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [showBarcodeCamera, setShowBarcodeCamera] = useState(false);
 
   const [addingSupplier, setAddingSupplier] = useState(false);
   const [newSupplier, setNewSupplier] = useState({ supplier_name: '', phone: '', email: '', address: '' });
 
   const [showSubUnit, setShowSubUnit] = useState(!!editProduct?.sub_module_name);
   const [showSubSubUnit, setShowSubSubUnit] = useState(!!editProduct?.sub_sub_module_name);
+  const [showOtherCurrency, setShowOtherCurrency] = useState(editProduct?.currency === 'USD');
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const update = (k, v) => {
     setForm((f) => {
       const next = { ...f, [k]: v };
+      if (!v && k === 'sub_module_name' && next.price_mode === 'sub_module') {
+        next.price_mode = 'module';
+      } else if (!v && k === 'sub_sub_module_name' && next.price_mode === 'sub_sub_module') {
+        next.price_mode = next.sub_module_name ? 'sub_module' : 'module';
+      }
       if (k === 'sub_module_name' && !v) {
         next.low_stock_warning_mode = 'module';
         next.high_stock_warning_mode = 'module';
@@ -1747,26 +1813,14 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
   };
   const updateNewSupplier = (k, v) => { setNewSupplier((s) => ({ ...s, [k]: v })); setErrors((e) => ({ ...e, [`supplier_${k}`]: null })); };
 
-  const handlePhoto = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      setErrors((err) => ({ ...err, photo: ['حجم تصویر باید کمتر از ۲ مگابایت باشد'] }));
-      return;
-    }
-    setPhoto(file);
-    setPhotoPreview(URL.createObjectURL(file));
-    setErrors((err) => ({ ...err, photo: null }));
-  };
-
-  const removePhoto = () => { setPhoto(null); setPhotoPreview(null); };
-
   const validateDraft = () => {
     const e = {};
     if (!form.name.trim()) e.name = ['نام محصول الزامی است'];
     if (!form.module_name.trim()) e.module_name = ['نام واحد اصلی الزامی است'];
     if (form.price === '' || Number(form.price) < 0) e.price = ['قیمت الزامی است'];
-    if (!form.exchange_rate || Number(form.exchange_rate) <= 0) e.exchange_rate = ['نرخ تبادل الزامی است'];
+    if (form.currency === 'USD' && (!form.exchange_rate || Number(form.exchange_rate) <= 0)) {
+      e.exchange_rate = ['نرخ تبادل الزامی است'];
+    }
     if (form.payment_type === 'loan_partial' && (form.paid_amount === '' || Number(form.paid_amount) < 0)) {
       e.paid_amount = ['مبلغ پرداخت‌شده الزامی است'];
     }
@@ -1782,8 +1836,6 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
       localId,
       form: { ...form },
       cartonQty: Math.max(1, parseInt(cartonQty, 10) || 1),
-      photo,
-      photoPreview,
     };
     setItems((prev) => [...prev, newItem]);
     setCollapsed((c) => ({ ...c, [localId]: true }));
@@ -1796,10 +1848,9 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
       stock_entry_date: f.stock_entry_date,
     }));
     setCartonQty(1);
-    setPhoto(null);
-    setPhotoPreview(null);
     setShowSubUnit(false);
     setShowSubSubUnit(false);
+    setShowOtherCurrency(form.currency === 'USD');
     setErrors({});
     return true;
   };
@@ -1856,7 +1907,6 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
       if (!form.sub_module_name) { fd.delete('sub_module_name'); fd.delete('sub_module_qty'); }
       if (!form.sub_sub_module_name) { fd.delete('sub_sub_module_name'); fd.delete('sub_sub_module_qty'); }
       fd.append('qty', Math.max(1, parseInt(cartonQty, 10) || 1));
-      if (photo) fd.append('photo', photo);
 
       try {
         const { data } = await api.post(`/products/${editProduct.id}`, fd, {
@@ -1878,8 +1928,6 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
         localId,
         form: { ...form },
         cartonQty: Math.max(1, parseInt(cartonQty, 10) || 1),
-        photo,
-        photoPreview,
       });
     }
 
@@ -1916,7 +1964,6 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
         if (!it.form.sub_module_name) { fd.delete('sub_module_name'); fd.delete('sub_module_qty'); }
         if (!it.form.sub_sub_module_name) { fd.delete('sub_sub_module_name'); fd.delete('sub_sub_module_qty'); }
         fd.append('qty', it.cartonQty);
-        if (it.photo) fd.append('photo', it.photo);
 
         await api.post('/products', fd, {
           headers: { 'Content-Type': 'multipart/form-data' },
@@ -1969,6 +2016,16 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
   const totalConv        = convertCurrency(totalAmount, currencyForTotal, rateForTotal);
 
   return (
+    <>
+    {showBarcodeCamera && (
+      <ProductBarcodeCamera
+        onScanned={(barcode) => {
+          update('barcode', barcode.trim());
+          setShowBarcodeCamera(false);
+        }}
+        onClose={() => setShowBarcodeCamera(false)}
+      />
+    )}
     <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-hidden flex flex-col">
 
@@ -1996,7 +2053,7 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
           </div>
         )}
 
-        <form onSubmit={submit} className="p-5 space-y-4 overflow-y-auto flex-1">
+        <form onSubmit={submit} className="product-bill-form p-4 sm:p-5 space-y-3 sm:space-y-4 overflow-y-auto flex-1 bg-slate-100">
 
           {!isEdit && items.length > 0 && (
             <div className="space-y-2">
@@ -2011,13 +2068,9 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
                         <span className="w-6 h-6 rounded-lg bg-slate-800 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
                           {idx + 1}
                         </span>
-                        {it.photoPreview ? (
-                          <img src={it.photoPreview} alt={it.form.name} className="w-9 h-9 rounded-lg object-cover shrink-0" />
-                        ) : (
-                          <div className="w-9 h-9 rounded-lg bg-slate-200 text-slate-600 flex items-center justify-center font-bold text-xs shrink-0">
-                            {it.form.name?.charAt(0).toUpperCase()}
-                          </div>
-                        )}
+                        <div className="w-9 h-9 rounded-lg bg-slate-200 text-slate-600 flex items-center justify-center font-bold text-xs shrink-0">
+                          {it.form.name?.charAt(0).toUpperCase()}
+                        </div>
                         <div className="min-w-0 flex-1">
                           <p className="font-bold text-gray-800 text-xs truncate">{it.form.name}</p>
                           <p className="text-[10px] text-gray-500 truncate">
@@ -2073,93 +2126,43 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
               </h4>
             </div>
 
-            {/* PHOTO + BASIC INFO */}
+            {/* BASIC INFO */}
             <div className="bg-white border border-gray-200 rounded-xl p-3 space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="relative shrink-0">
-                  {photoPreview ? (
-                    <img src={photoPreview} alt="preview" className="w-14 h-14 rounded-xl object-cover ring-2 ring-white shadow" />
-                  ) : (
-                    <div className="w-14 h-14 rounded-xl bg-gray-50 border-2 border-dashed border-gray-300 flex items-center justify-center text-gray-400">
-                      <ImageIcon size={20} />
-                    </div>
-                  )}
-                  {photoPreview && (
-                    <button type="button" onClick={removePhoto}
-                      className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shadow">
-                      <X size={10} />
-                    </button>
-                  )}
-                </div>
-                <div className="flex-1">
-                  <label className="inline-flex items-center gap-1.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-bold px-3 py-1.5 rounded-lg cursor-pointer transition-all text-xs">
-                    <Upload size={12} />
-                    {photoPreview ? 'تغییر تصویر' : 'انتخاب تصویر'}
-                    <input type="file" accept="image/*" onChange={handlePhoto} className="hidden" />
-                  </label>
-                  <p className="text-[10px] text-gray-400 mt-1">JPG / PNG — حداکثر ۲ مگابایت</p>
-                </div>
-              </div>
-              {errors.photo && <ErrorLine>{errors.photo[0]}</ErrorLine>}
-
-              <FormField label="نام محصول" required error={errors.name?.[0]}>
-                <input className="form-input" value={form.name} onChange={(e) => update('name', e.target.value)} placeholder="نام محصول" />
-              </FormField>
-
               <div className="grid grid-cols-2 gap-3">
-                <FormField label="دسته‌بندی" error={errors.category?.[0]}>
-                  <input className="form-input" value={form.category} onChange={(e) => update('category', e.target.value)} placeholder="مواد غذایی" />
+                <FormField label="نام محصول" required error={errors.name?.[0]}>
+                  <input className="form-input" value={form.name} onChange={(e) => update('name', e.target.value)} placeholder="نام محصول" />
                 </FormField>
-                <FormField label="بارکد" error={errors.barcode?.[0]}>
-                  <input className="form-input" value={form.barcode} onChange={(e) => update('barcode', e.target.value)} placeholder="1234567890" dir="ltr" />
-                </FormField>
-              </div>
-            </div>
-
-            {/* SUPPLIER */}
-            <div className="bg-white border border-gray-200 rounded-xl p-3 space-y-2">
-              <FormField label="تامین‌کننده (اختیاری)" error={errors.supplier_id?.[0]}>
-                <div className="flex gap-2">
-                  {!addingSupplier ? (
-                    <select className="form-input" value={form.supplier_id} onChange={(e) => update('supplier_id', e.target.value)}>
-                      <option value="">بدون تامین‌کننده</option>
-                      {suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplier_name}</option>)}
-                    </select>
-                  ) : (
-                    <input className="form-input" placeholder="نام تامین‌کننده جدید"
-                      value={newSupplier.supplier_name}
-                      onChange={(e) => updateNewSupplier('supplier_name', e.target.value)} autoFocus />
-                  )}
-                  <button type="button"
-                    onClick={() => {
-                      setAddingSupplier(v => !v);
-                      setNewSupplier({ supplier_name: '', phone: '', email: '', address: '' });
-                    }}
-                    className={`shrink-0 w-10 rounded-lg border-2 font-bold text-xs transition-all flex items-center justify-center ${
-                      addingSupplier ? 'border-rose-300 bg-rose-50 text-rose-600' : 'border-slate-300 bg-slate-50 text-slate-700'
-                    }`}>
-                    {addingSupplier ? <X size={15} /> : <Plus size={15} />}
-                  </button>
-                </div>
-              </FormField>
-
-              {addingSupplier && (
-                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
-                  <p className="text-[10px] font-bold text-slate-700 flex items-center gap-1">
-                    <Warehouse size={11} /> تامین‌کننده جدید
-                  </p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <FormField label="نام" required error={errors.supplier_supplier_name?.[0]}>
-                      <input className="form-input" value={newSupplier.supplier_name}
-                        onChange={(e) => updateNewSupplier('supplier_name', e.target.value)} placeholder="نام" />
-                    </FormField>
-                    <FormField label="تلفن" error={errors.supplier_phone?.[0]}>
-                      <input className="form-input" dir="ltr" value={newSupplier.phone}
-                        onChange={(e) => updateNewSupplier('phone', e.target.value)} placeholder="+93..." />
-                    </FormField>
+                <FormField label="تامین‌کننده (اختیاری)" error={errors.supplier_id?.[0] || errors.supplier_supplier_name?.[0]}>
+                  <div className="flex gap-2">
+                    {!addingSupplier ? (
+                      <select className="form-input min-w-0" value={form.supplier_id} onChange={(e) => update('supplier_id', e.target.value)}>
+                        <option value="">بدون تامین‌کننده</option>
+                        {suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplier_name}</option>)}
+                      </select>
+                    ) : (
+                      <input className="form-input min-w-0" placeholder="نام تامین‌کننده جدید"
+                        value={newSupplier.supplier_name}
+                        onChange={(e) => updateNewSupplier('supplier_name', e.target.value)} />
+                    )}
+                    <button type="button"
+                      onClick={() => {
+                        setAddingSupplier(v => !v);
+                        setNewSupplier({ supplier_name: '', phone: '', email: '', address: '' });
+                      }}
+                      className={`shrink-0 w-10 rounded-lg border-2 font-bold text-xs transition-all flex items-center justify-center ${
+                        addingSupplier ? 'border-rose-300 bg-rose-50 text-rose-600' : 'border-slate-300 bg-slate-50 text-slate-700'
+                      }`}>
+                      {addingSupplier ? <X size={15} /> : <Plus size={15} />}
+                    </button>
                   </div>
-                </div>
-              )}
+                </FormField>
+                {addingSupplier && (
+                  <FormField label="تلفن تامین‌کننده (اختیاری)" error={errors.supplier_phone?.[0]}>
+                    <input className="form-input" dir="ltr" value={newSupplier.phone}
+                      onChange={(e) => updateNewSupplier('phone', e.target.value)} placeholder="+93..." />
+                  </FormField>
+                )}
+              </div>
             </div>
 
             {/* UNITS — COLLAPSIBLE */}
@@ -2171,9 +2174,15 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
                 <span className="text-[10px] text-gray-400">می‌توانید زیر واحدها را اضافه کنید</span>
               </div>
 
-              <FormField label="واحد اصلی" required error={errors.module_name?.[0]}>
-                <input className="form-input" placeholder="مثلاً: کارتن" value={form.module_name} onChange={(e) => update('module_name', e.target.value)} />
-              </FormField>
+              <div className="grid grid-cols-2 gap-3">
+                <FormField label="واحد اصلی" required error={errors.module_name?.[0]}>
+                  <input className="form-input" placeholder="مثلاً: کارتن" value={form.module_name} onChange={(e) => update('module_name', e.target.value)} />
+                </FormField>
+                <FormField label={`تعداد ${form.module_name || 'واحد'}`} error={errors.qty?.[0]}>
+                  <input className="form-input" type="number" min="1" value={cartonQty}
+                    onChange={(e) => setCartonQty(e.target.value)} dir="ltr" />
+                </FormField>
+              </div>
 
               {!showSubUnit ? (
                 <button type="button" onClick={() => setShowSubUnit(true)}
@@ -2238,55 +2247,105 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
                 <DollarSign size={13} className="text-emerald-600" /> قیمت‌گذاری
               </h5>
 
-              <FormField label="روش قیمت‌گذاری" error={errors.price_mode?.[0]}>
+              {(form.sub_module_name || form.sub_sub_module_name) && (
+                <FormField label="قیمت برای کدام واحد؟" error={errors.price_mode?.[0]}>
                 <select className="form-input" value={form.price_mode} onChange={(e) => update('price_mode', e.target.value)}>
                   <option value="module">هر {form.module_name || 'واحد اصلی'}</option>
                   {form.sub_module_name && <option value="sub_module">هر {form.sub_module_name}</option>}
                   {form.sub_sub_module_name && <option value="sub_sub_module">هر {form.sub_sub_module_name}</option>}
                 </select>
-              </FormField>
+                </FormField>
+              )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <FormField label="قیمت" required error={errors.price?.[0]}>
+              <div className="grid grid-cols-2 gap-3 items-end">
+                <FormField label={`قیمت فی ${form.price_mode === 'sub_module' ? form.sub_module_name : form.price_mode === 'sub_sub_module' ? form.sub_sub_module_name : form.module_name || 'واحد'}`}
+                  required error={errors.price?.[0]}>
                   <input className="form-input" type="number" step="0.01" value={form.price} onChange={(e) => update('price', e.target.value)} dir="ltr" />
                 </FormField>
-                <FormField label={`تعداد ${form.module_name || 'واحد'}`} error={errors.qty?.[0]}>
-                  <input className="form-input" type="number" min="1" value={cartonQty} onChange={(e) => setCartonQty(e.target.value)} dir="ltr" />
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 min-h-[42px]">
+                  <p className="text-[10px] text-emerald-700 font-bold">قیمت کل</p>
+                  <p className="text-sm text-emerald-800 font-black" dir="ltr">
+                    {previewCalc.finalPrice.toLocaleString()} {form.currency}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <FormField label="مصارف" error={errors.expenses?.[0]}>
+                  <input className="form-input" type="number" min="0" step="0.01" value={form.expenses}
+                    onChange={(e) => update('expenses', e.target.value)} dir="ltr" placeholder="0" />
+                </FormField>
+                <FormField label="بارکد" error={errors.barcode?.[0]}>
+                  <div className="flex gap-2">
+                    <input
+                      className="form-input min-w-0"
+                      value={form.barcode}
+                      onChange={(e) => update('barcode', e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+                      placeholder="بارکد را وارد یا اسکن کنید"
+                      dir="ltr"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowBarcodeCamera(true)}
+                      className="shrink-0 rounded-lg border border-slate-300 bg-slate-50 px-3 text-slate-700 hover:bg-slate-100"
+                      title="اسکن با دوربین"
+                      aria-label="اسکن بارکد با دوربین"
+                    >
+                      <Camera size={18} />
+                    </button>
+                  </div>
+                  <p className="mt-1 text-[10px] text-gray-400">برای بارکدخوان متصل به کمپیوتر، ابتدا روی فیلد کلیک کنید.</p>
                 </FormField>
               </div>
 
-              <FormField label="مصارف" error={errors.expenses?.[0]}>
-                <input className="form-input" type="number" min="0" step="0.01" value={form.expenses}
-                  onChange={(e) => update('expenses', e.target.value)} dir="ltr" placeholder="0" />
-              </FormField>
-
-              <div className="grid grid-cols-2 gap-3">
-                <FormField label="ارز" required error={errors.currency?.[0]}>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {[
-                      { v: 'AFN', label: 'افغانی' },
-                      { v: 'USD', label: 'دالر' },
-                    ].map(({ v, label }) => {
-                      const active = form.currency === v;
-                      return (
-                        <button type="button" key={v} onClick={() => update('currency', v)}
-                          className={`py-2 rounded-lg border-2 font-bold text-xs transition-all ${
-                            active ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-gray-200 bg-white text-gray-600'
-                          }`}>
-                          {label}
+              <div className="grid grid-cols-2 gap-3 items-end">
+                <div className="space-y-2">
+                  <FormField label="واحد پول" required error={errors.currency?.[0]}>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={() => update('currency', 'AFN')}
+                        className={`flex-1 py-2 rounded-lg border-2 font-bold text-xs transition-all ${
+                          form.currency === 'AFN' ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-gray-200 bg-white text-gray-600'
+                        }`}>
+                        افغانی (AFN)
+                      </button>
+                      {!showOtherCurrency ? (
+                        <button type="button" onClick={() => setShowOtherCurrency(true)}
+                          className="flex-1 py-2 rounded-lg border border-dashed border-gray-300 bg-gray-50 text-gray-600 font-bold text-xs">
+                          <Plus size={12} className="inline ml-1" /> افزودن ارز دیگر
                         </button>
-                      );
-                    })}
-                  </div>
-                </FormField>
-                <FormField label="نرخ تبادل (1 USD = ? AFN)" required error={errors.exchange_rate?.[0]}>
-                  <input className="form-input" type="number" step="0.01" min="0.01" placeholder="64"
-                    value={form.exchange_rate} onChange={(e) => update('exchange_rate', e.target.value)} dir="ltr" />
+                      ) : (
+                        <>
+                          <button type="button" onClick={() => update('currency', 'USD')}
+                            className={`flex-1 py-2 rounded-lg border-2 font-bold text-xs transition-all ${
+                              form.currency === 'USD' ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-gray-200 bg-white text-gray-600'
+                            }`}>
+                            دالر (USD)
+                          </button>
+                          <button type="button" aria-label="حذف ارز دیگر"
+                            onClick={() => { setShowOtherCurrency(false); update('currency', 'AFN'); }}
+                            className="px-2 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50">
+                            <X size={14} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </FormField>
+                  {form.currency === 'USD' && (
+                    <FormField label="نرخ تبادل (۱ دالر = چند افغانی؟)" required error={errors.exchange_rate?.[0]}>
+                      <input className="form-input" type="number" step="0.01" min="0.01" placeholder="65"
+                        value={form.exchange_rate} onChange={(e) => update('exchange_rate', e.target.value)} dir="ltr" />
+                    </FormField>
+                  )}
+                </div>
+                <FormField label="تاریخ ورود به گدام (شمسی)">
+                  <PersianDatePicker value={form.stock_entry_date} onChange={(v) => update('stock_entry_date', v)} />
                 </FormField>
               </div>
             </div>
 
             {/* SELLING PRICES */}
+            {showAdvanced && (
             <div className="bg-white border border-gray-200 rounded-xl p-3 space-y-3 mt-4">
               <h5 className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
                 <Tag size={13} className="text-blue-600" /> قیمت‌های پیشنهادی فروش (اختیاری)
@@ -2309,6 +2368,7 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
                 )}
               </div>
             </div>
+            )}
 
             {/* PAYMENT */}
             <div className="bg-white border border-gray-200 rounded-xl p-3 space-y-2">
@@ -2353,48 +2413,29 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
               )}
             </div>
 
-            {/* DATES */}
-            <div className="bg-white border border-gray-200 rounded-xl p-3 space-y-2">
-              <h5 className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
-                <Calendar size={13} className="text-slate-600" /> تاریخ‌ها
-              </h5>
-              <FormField label="تاریخ ورود به گدام (شمسی)">
-                <PersianDatePicker value={form.stock_entry_date} onChange={(v) => update('stock_entry_date', v)} />
-              </FormField>
-              <div className="grid grid-cols-2 gap-3">
-                <FormField label="تاریخ تولید (میلادی)">
-                  <input
-                    type="date"
-                    className="form-input"
-                    dir="ltr"
-                    value={form.production_date}
-                    onChange={(e) => update('production_date', e.target.value)}
-                  />
-                </FormField>
-                <FormField label="تاریخ انقضا (میلادی)">
-                  <input
-                    type="date"
-                    className="form-input"
-                    dir="ltr"
-                    value={form.expiry_date}
-                    onChange={(e) => update('expiry_date', e.target.value)}
-                  />
-                </FormField>
-              </div>
-            </div>
-
             {/* ADVANCED — collapsible */}
             <div className="bg-white border border-gray-200 rounded-xl">
               <button type="button" onClick={() => setShowAdvanced(v => !v)}
                 className="w-full flex items-center justify-between p-3 hover:bg-gray-50 transition-colors rounded-xl">
                 <span className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
-                  <Info size={13} className="text-amber-500" /> تنظیمات پیشرفته
+                  <Info size={13} className="text-amber-500" /> افزودن تنظیمات پیشرفته
                 </span>
                 {showAdvanced ? <ChevronUp size={15} className="text-gray-500" /> : <ChevronDown size={15} className="text-gray-500" />}
               </button>
               {showAdvanced && (
-                <div className="p-3 pt-0 border-t border-gray-100 grid grid-cols-2 gap-3">
-                  <FormField label="هشدار کمبود" error={errors.low_stock_warning?.[0]}>
+                <div className="p-3 pt-0 border-t border-gray-100 space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <FormField label="تاریخ تولید (میلادی)">
+                      <input type="date" className="form-input" dir="ltr" value={form.production_date}
+                        onChange={(e) => update('production_date', e.target.value)} />
+                    </FormField>
+                    <FormField label="تاریخ انقضا (میلادی)">
+                      <input type="date" className="form-input" dir="ltr" value={form.expiry_date}
+                        onChange={(e) => update('expiry_date', e.target.value)} />
+                    </FormField>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <FormField label="هشدار کمبود" error={errors.low_stock_warning?.[0]}>
                     <div className="space-y-1">
                       <input className="form-input" type="number" min="0" step="1" placeholder="مثلاً 50"
                         value={form.low_stock_warning} onChange={(e) => update('low_stock_warning', e.target.value)} dir="ltr" />
@@ -2405,8 +2446,8 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
                         {form.sub_sub_module_name && <option value="sub_sub_module">{form.sub_sub_module_name}</option>}
                       </select>
                     </div>
-                  </FormField>
-                  <FormField label="هشدار موجودی زیاد" error={errors.high_stock_warning?.[0]}>
+                    </FormField>
+                    <FormField label="هشدار موجودی زیاد" error={errors.high_stock_warning?.[0]}>
                     <div className="space-y-1">
                       <input className="form-input" type="number" min="0" step="1" placeholder="مثلاً 1000"
                         value={form.high_stock_warning} onChange={(e) => update('high_stock_warning', e.target.value)} dir="ltr" />
@@ -2417,21 +2458,21 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
                         {form.sub_sub_module_name && <option value="sub_sub_module">{form.sub_sub_module_name}</option>}
                       </select>
                     </div>
-                  </FormField>
+                    </FormField>
+                  </div>
+                  {form.price && form.module_name && (
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+                      <div className="font-bold text-slate-800 flex items-center gap-1 text-[11px] mb-1">
+                        <Calculator size={12} /> پیش‌نمایش پرداخت
+                      </div>
+                      <Row label="قیمت نهایی:" value={`${previewConv.afn.toLocaleString()} AFN / $ ${previewConv.usd.toLocaleString()}`} color="emerald" />
+                      <Row label="پرداخت‌شده:" value={`${previewPaidC.afn.toLocaleString()} AFN / $ ${previewPaidC.usd.toLocaleString()}`} color="emerald" />
+                      <Row label="باقی‌مانده:" value={`${previewRemC.afn.toLocaleString()} AFN / $ ${previewRemC.usd.toLocaleString()}`} color="rose" />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-
-            {form.price && form.module_name && (
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
-                <div className="font-bold text-slate-800 flex items-center gap-1 text-[11px] mb-1">
-                  <Calculator size={12} /> پیش‌نمایش
-                </div>
-                <Row label="قیمت نهایی:" value={`${previewConv.afn.toLocaleString()} AFN / $ ${previewConv.usd.toLocaleString()}`} color="emerald" />
-                <Row label="پرداخت‌شده:" value={`${previewPaidC.afn.toLocaleString()} AFN / $ ${previewPaidC.usd.toLocaleString()}`} color="emerald" />
-                <Row label="باقی‌مانده:" value={`${previewRemC.afn.toLocaleString()} AFN / $ ${previewRemC.usd.toLocaleString()}`} color="rose" />
-              </div>
-            )}
 
             {errors._global && <ErrorLine>{errors._global[0]}</ErrorLine>}
 
@@ -2461,26 +2502,33 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
         </form>
 
         <style>{`
-          .form-input {
+          .product-bill-form .bg-white.border {
+            border-color: #d7e0eb;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+          }
+          .product-bill-form .form-input {
             width: 100%;
-            background: #f9fafb;
-            border: 1px solid #e5e7eb;
-            border-radius: 10px;
-            padding: 9px 12px;
-            font-size: 13px;
-            color: #1f2937;
-            outline: none;
-            transition: all 0.2s;
-          }
-          .form-input:focus {
+            min-height: 44px;
             background: #ffffff;
-            border-color: #475569;
-            box-shadow: 0 0 0 3px rgba(71, 85, 105, 0.1);
+            border: 1px solid #cbd5e1;
+            border-radius: 11px;
+            padding: 10px 13px;
+            font-size: 14px;
+            font-weight: 500;
+            color: #111827;
+            outline: none;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+            transition: border-color 0.2s, box-shadow 0.2s;
           }
-          .form-input::placeholder { color: #9ca3af; }
+          .product-bill-form .form-input:focus {
+            border-color: #2563eb;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+          }
+          .product-bill-form .form-input::placeholder { color: #64748b; opacity: 1; }
         `}</style>
       </div>
     </div>
+    </>
   );
 }
 
@@ -2723,20 +2771,11 @@ function ScannedProductModal({ product, onClose, onPay, onCalc, onBill, onRestoc
 
         <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
           <div className="flex items-center gap-4 p-4 bg-emerald-50 border border-emerald-100 rounded-2xl">
-            {product.photo_url ? (
-              <img src={product.photo_url} alt={product.name} className="w-20 h-20 rounded-2xl object-cover ring-4 ring-white shadow-lg shrink-0" />
-            ) : (
-              <div className="w-20 h-20 rounded-2xl bg-emerald-500 text-white flex items-center justify-center font-bold text-2xl shrink-0">
-                {product.name?.charAt(0).toUpperCase()}
-              </div>
-            )}
+            <div className="w-20 h-20 rounded-2xl bg-emerald-500 text-white flex items-center justify-center font-bold text-2xl shrink-0">
+              {product.name?.charAt(0).toUpperCase()}
+            </div>
             <div className="min-w-0 flex-1">
               <h4 className="font-bold text-gray-800 text-lg truncate">{product.name}</h4>
-              {product.category && (
-                <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 px-2 py-0.5 rounded-md text-xs font-bold mt-1">
-                  <Tag size={11} /> {product.category}
-                </span>
-              )}
             </div>
           </div>
 
@@ -2746,9 +2785,14 @@ function ScannedProductModal({ product, onClose, onPay, onCalc, onBill, onRestoc
               <p className="text-xl font-black text-blue-800">{stock.cartons.total}</p>
             </div>
             {product.sub_module_name && (
-              <div className="bg-cyan-50 rounded-xl p-3 border border-cyan-100 text-center">
+              <div className="bg-cyan-50 rounded-xl p-3 border border-cyan-200 shadow-md text-center">
                 <p className="text-[10px] text-cyan-600 font-bold mb-1">{product.sub_module_name}</p>
-                <p className="text-xl font-black text-cyan-800">{stock.cans.total}</p>
+                <p className="text-xl font-extrabold text-cyan-950">{stock.cans.total}</p>
+                {stock.cans.loose > 0 && (
+                  <p className="mx-auto mt-2 w-fit rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-900 shadow-sm">
+                    {Number(stock.cans.loose).toLocaleString()} {product.sub_module_name} لخت
+                  </p>
+                )}
               </div>
             )}
             {product.sub_sub_module_name && (
@@ -2886,7 +2930,6 @@ function BillModal({ product, onClose }) {
                 <p style={{ fontSize: '12px', fontWeight: 'bold', margin: '0 0 5px 0', color: '#1e293b' }}>اطلاعات محصول:</p>
                 <p style={{ fontSize: '12px', margin: '2px 0' }}>نام: <b>{product.name}</b></p>
                 <p style={{ fontSize: '12px', margin: '2px 0' }}>بارکد: {product.barcode || '—'}</p>
-                <p style={{ fontSize: '12px', margin: '2px 0' }}>دسته: {product.category || '—'}</p>
               </div>
             </div>
 
@@ -2991,7 +3034,6 @@ function CalculatorModal({ product, onClose }) {
         <div className="p-6 space-y-5">
           <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 space-y-3">
             <div className="flex items-center gap-3">
-              {product.photo_url && <img src={product.photo_url} alt={product.name} className="w-12 h-12 rounded-xl object-cover ring-2 ring-white shadow" />}
               <p className="font-bold text-slate-800">{product.name}</p>
             </div>
             <div className="text-sm space-y-1 text-slate-700">

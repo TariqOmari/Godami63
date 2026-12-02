@@ -163,16 +163,11 @@ export default function Scanner() {
               </div>
 
               <div className="flex items-center gap-3">
-                {product.photo_url ? (
-                  <img src={product.photo_url} alt={product.name} className="w-16 h-16 rounded-xl object-cover" />
-                ) : (
-                  <div className="w-16 h-16 rounded-xl bg-blue-500 text-white flex items-center justify-center font-bold text-xl">
-                    {product.name?.[0]?.toUpperCase()}
-                  </div>
-                )}
+                <div className="w-16 h-16 rounded-xl bg-blue-500 text-white flex items-center justify-center font-bold text-xl">
+                  {product.name?.[0]?.toUpperCase()}
+                </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-gray-800 truncate">{product.name}</p>
-                  <p className="text-xs text-gray-500">{product.category || '—'}</p>
                   <p className="text-[11px] font-mono text-gray-400" dir="ltr">{product.barcode}</p>
                 </div>
               </div>

@@ -409,8 +409,7 @@ function BillDetailsModal({ bill, onClose }) {
                   <tr key={p.id || idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
                     <td style={{ padding: '12px', textAlign: 'center', fontSize: '13px', borderRight: '1px solid #e2e8f0' }}>{idx + 1}</td>
                     <td style={{ padding: '12px', textAlign: 'right', fontSize: '13px', borderRight: '1px solid #e2e8f0' }}>
-                      <b>{p.name}</b><br/>
-                      <span style={{ fontSize: '10px', color: '#64748b' }}>{p.category || ''}</span>
+                      <b>{p.name}</b>
                     </td>
                     <td style={{ padding: '12px', textAlign: 'center', fontSize: '13px', borderRight: '1px solid #e2e8f0' }}>{p.final_qty} {p.module_name}</td>
                     <td style={{ padding: '12px', textAlign: 'center', fontSize: '13px', borderRight: '1px solid #e2e8f0' }}>{Number(p.price).toLocaleString()}</td>

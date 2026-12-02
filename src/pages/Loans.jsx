@@ -382,7 +382,6 @@ export default function Loans() {
             supplier_company: sp.supplier_company,
             product_name: p.name,
             barcode: p.barcode,
-            photo_url: p.photo_url,
             module_name: p.module_name,
             sub_module_name: p.sub_module_name,
             sub_sub_module_name: p.sub_sub_module_name,
@@ -1100,11 +1099,7 @@ function SupplierLoansTable({ loans, onPay }) {
                     </td>
                     <td className="px-3 py-3">
                       <button onClick={() => setDetails(loan)} className="flex items-center gap-2 min-w-0 text-right hover:opacity-80 transition-opacity group" title="مشاهده جزئیات محصول">
-                        {loan.photo_url ? (
-                          <img src={loan.photo_url} alt={loan.product_name} className="w-8 h-8 rounded-lg object-cover ring-1 ring-gray-200 shrink-0" />
-                        ) : (
-                          <div className="w-8 h-8 rounded-lg bg-gray-100 text-gray-500 flex items-center justify-center shrink-0"><Package size={14} /></div>
-                        )}
+                        <div className="w-8 h-8 rounded-lg bg-gray-100 text-gray-500 flex items-center justify-center shrink-0"><Package size={14} /></div>
                         <div className="min-w-0">
                           <p className="font-bold text-gray-800 text-xs truncate group-hover:text-blue-700 transition-colors">{loan.product_name}</p>
                           {loan.barcode && <p className="text-[10px] text-gray-400 font-mono truncate">{loan.barcode}</p>}
@@ -1194,11 +1189,7 @@ function SupplierLoanDetailsModal({ loan, onClose, onPay }) {
 
         <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
           <div className="flex items-start gap-4">
-            {loan.photo_url ? (
-              <img src={loan.photo_url} alt={loan.product_name} className="w-24 h-24 rounded-xl object-cover ring-2 ring-blue-100 shrink-0" />
-            ) : (
-              <div className="w-24 h-24 rounded-xl bg-blue-50 text-blue-500 flex items-center justify-center shrink-0"><Package size={36} /></div>
-            )}
+            <div className="w-24 h-24 rounded-xl bg-blue-50 text-blue-500 flex items-center justify-center shrink-0"><Package size={36} /></div>
             <div className="flex-1 min-w-0">
               <h4 className="text-lg font-black text-gray-800 truncate">{loan.product_name}</h4>
               {loan.barcode && <p className="text-xs text-gray-500 font-mono mt-0.5"><span className="text-gray-400">بارکد:</span> {loan.barcode}</p>}

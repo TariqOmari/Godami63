@@ -52,7 +52,6 @@ export default function Stock() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
   const [nameFilter, setNameFilter] = useState('');
   const [viewMode, setViewMode] = useState('grid');
   const [selected, setSelected] = useState(null);
@@ -80,12 +79,6 @@ export default function Stock() {
     return [...set].sort();
   }, [stock]);
 
-  const categories = useMemo(() => {
-    const set = new Set();
-    stock.forEach(s => { if (s.category) set.add(s.category); });
-    return [...set].sort();
-  }, [stock]);
-
   const productNames = useMemo(() => {
     const set = new Set();
     stock.forEach(s => { if (s.name) set.add(s.name); });
@@ -105,11 +98,10 @@ export default function Stock() {
       );
     }
     if (supplierFilter) list = list.filter(p => p.supplier === supplierFilter);
-    if (categoryFilter) list = list.filter(p => p.category === categoryFilter);
     if (nameFilter)     list = list.filter(p => p.name === nameFilter);
 
     return list;
-  }, [stock, search, supplierFilter, categoryFilter, nameFilter]);
+  }, [stock, search, supplierFilter, nameFilter]);
 
   /* -------- totals -------- */
   const totals = useMemo(() => filtered.reduce((acc, p) => {
@@ -124,11 +116,10 @@ export default function Stock() {
   const resetFilters = () => {
     setSearch('');
     setSupplierFilter('');
-    setCategoryFilter('');
     setNameFilter('');
   };
 
-  const hasFilter = search || supplierFilter || categoryFilter || nameFilter;
+  const hasFilter = search || supplierFilter || nameFilter;
 
   return (
     <DashboardLayout>
@@ -152,7 +143,7 @@ export default function Stock() {
               موجودی محصولات
             </h1>
             <p className="text-sm text-gray-500 mt-2 mr-1">
-              عکس، موجودی، توضیح بسته‌بندی و نحوه‌ی قیمت‌گذاری
+              موجودی، توضیح بسته‌بندی و نحوه‌ی قیمت‌گذاری
             </p>
           </div>
 
@@ -202,15 +193,6 @@ export default function Stock() {
             >
               <option value="">همه تامین‌کننده‌ها</option>
               {suppliers.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm font-bold text-gray-700 outline-none focus:border-emerald-300 cursor-pointer"
-            >
-              <option value="">همه دسته‌ها</option>
-              {categories.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
 
             <div className="flex items-center gap-1 bg-gray-100 rounded-xl p-1">
@@ -321,27 +303,13 @@ function StockCard({ product, onOpen }) {
       onClick={onOpen}
       className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden hover:shadow-lg hover:border-emerald-200 transition-all cursor-pointer group"
     >
-      {/* Photo header */}
+      {/* Product header */}
       <div className="relative h-44 bg-gradient-to-br from-emerald-50 to-teal-50 overflow-hidden">
-        {product.photo_url ? (
-          <img
-            src={product.photo_url}
-            alt={product.name}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white flex items-center justify-center font-bold text-3xl shadow-lg shadow-emerald-500/20">
-              {product.name?.charAt(0).toUpperCase()}
-            </div>
+        <div className="w-full h-full flex items-center justify-center">
+          <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white flex items-center justify-center font-bold text-3xl shadow-lg shadow-emerald-500/20">
+            {product.name?.charAt(0).toUpperCase()}
           </div>
-        )}
-
-        {product.category && (
-          <div className="absolute top-3 right-3 bg-white/90 backdrop-blur px-2.5 py-1 rounded-lg text-[10px] font-bold text-emerald-700 flex items-center gap-1 shadow-sm">
-            <Tag size={10} /> {product.category}
-          </div>
-        )}
+        </div>
 
         {isOutOfStock && (
           <div className="absolute top-3 left-3 bg-rose-500 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 shadow-lg">
@@ -467,7 +435,6 @@ function TableView({ products, onOpen }) {
             <tr className="bg-gradient-to-l from-emerald-50/70 to-teal-50/50 border-b-2 border-emerald-100">
               <th className="text-right px-4 py-4 text-xs font-bold text-gray-600 w-14">#</th>
               <th className="text-right px-4 py-4 text-xs font-bold text-gray-600">محصول</th>
-              <th className="text-right px-4 py-4 text-xs font-bold text-gray-600">دسته</th>
               <th className="text-right px-4 py-4 text-xs font-bold text-gray-600">تامین‌کننده</th>
               <th className="text-right px-4 py-4 text-xs font-bold text-gray-600">بسته‌بندی</th>
               <th className="text-right px-4 py-4 text-xs font-bold text-gray-600">قیمت</th>
@@ -494,30 +461,14 @@ function TableView({ products, onOpen }) {
 
                   <td className="px-4 py-4">
                     <div className="flex items-center gap-3">
-                      {p.photo_url ? (
-                        <img
-                          src={p.photo_url}
-                          alt={p.name}
-                          className="w-10 h-10 rounded-xl object-cover ring-2 ring-emerald-100 shrink-0"
-                        />
-                      ) : (
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white flex items-center justify-center font-bold text-sm shrink-0">
-                          {p.name?.charAt(0).toUpperCase()}
-                        </div>
-                      )}
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                        {p.name?.charAt(0).toUpperCase()}
+                      </div>
                       <div className="min-w-0">
                         <p className="font-bold text-gray-800 truncate">{p.name}</p>
                         <p className="text-[11px] text-gray-400 font-mono" dir="ltr">{p.barcode || '—'}</p>
                       </div>
                     </div>
-                  </td>
-
-                  <td className="px-4 py-4">
-                    {p.category ? (
-                      <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-md text-xs font-bold">
-                        <Tag size={12} /> {p.category}
-                      </span>
-                    ) : <span className="text-gray-300">—</span>}
                   </td>
 
                   <td className="px-4 py-4 text-sm text-gray-700">
@@ -606,19 +557,11 @@ function StockDetailsModal({ product, onClose }) {
 
         {/* Header */}
         <div className="relative h-56 bg-gradient-to-br from-emerald-500 to-teal-500">
-          {product.photo_url ? (
-            <img
-              src={product.photo_url}
-              alt={product.name}
-              className="w-full h-full object-cover opacity-90"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center">
-              <div className="w-24 h-24 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center text-white font-black text-4xl">
-                {product.name?.charAt(0).toUpperCase()}
-              </div>
+          <div className="w-full h-full flex items-center justify-center">
+            <div className="w-24 h-24 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center text-white font-black text-4xl">
+              {product.name?.charAt(0).toUpperCase()}
             </div>
-          )}
+          </div>
 
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"></div>
 
@@ -640,11 +583,6 @@ function StockDetailsModal({ product, onClose }) {
             <div className="flex items-center gap-3 mt-1.5 text-xs">
               {product.supplier && (
                 <span className="bg-white/20 backdrop-blur px-2 py-0.5 rounded">{product.supplier}</span>
-              )}
-              {product.category && (
-                <span className="bg-white/20 backdrop-blur px-2 py-0.5 rounded flex items-center gap-1">
-                  <Tag size={10} /> {product.category}
-                </span>
               )}
             </div>
           </div>

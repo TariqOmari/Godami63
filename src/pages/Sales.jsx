@@ -6,10 +6,11 @@ import {
   Clock, RefreshCw, Receipt, Info, Trash2, Eye,
   TrendingUp, Percent, Calendar, ChevronRight, ChevronLeft,
   Printer, Download, Phone, Mail, MapPin, UserPlus,
-  ScanLine, ArrowDownRight, Wallet, FileText, ChevronDown, ChevronUp,
+  ScanLine, Camera, ArrowDownRight, Wallet, FileText, ChevronDown, ChevronUp,
   RotateCcw, ArrowLeftRight, TrendingDown, ArrowLeft,
 } from 'lucide-react';
 import axios from 'axios';
+import { Html5Qrcode } from 'html5-qrcode';
 import DashboardLayout from '../components/DashboardLayout';
 import Toast from '../components/Toast';
 
@@ -1397,6 +1398,10 @@ function FastSellTab({ customers, onSaleComplete }) {
 
   const [scanBuffer, setScanBuffer] = useState('');
   const [scanStatus, setScanStatus] = useState(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraRunning, setCameraRunning] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const cameraHandledRef = useRef(false);
   const bufferRef = useRef('');
   const lastKeyTimeRef = useRef(0);
   const resetTimerRef = useRef(null);
@@ -1478,6 +1483,69 @@ function FastSellTab({ customers, onSaleComplete }) {
     setTimeout(() => setScanStatus(null), 1500);
     setActiveProduct(found);
   };
+
+  useEffect(() => {
+    if (!cameraOpen) return undefined;
+
+    let cancelled = false;
+    let scanner;
+    cameraHandledRef.current = false;
+    setCameraRunning(false);
+    setCameraError('');
+
+    const startCamera = async () => {
+      try {
+        scanner = new Html5Qrcode('fast-sell-camera-reader');
+        await scanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 240, height: 100 } },
+          async (decodedText) => {
+            if (cancelled || cameraHandledRef.current) return;
+            cameraHandledRef.current = true;
+            setCameraRunning(false);
+            setCameraOpen(false);
+            await handleScan(decodedText.trim());
+          },
+          () => {}
+        );
+        if (cancelled) return;
+        setCameraRunning(true);
+      } catch (error) {
+        if (cancelled) return;
+        console.error('Could not start barcode camera', error);
+        setCameraError('کمره باز نشد. اجازهٔ دسترسی بدهید و از HTTPS یا localhost استفاده کنید.');
+        setCameraRunning(false);
+        if (scanner) {
+          try {
+            if (scanner.isScanning) await scanner.stop();
+            scanner.clear();
+          } catch (cleanupError) {
+            console.error('Could not clean up barcode camera', cleanupError);
+          }
+          scanner = null;
+        }
+      }
+    };
+
+    startCamera();
+
+    return () => {
+      cancelled = true;
+      cameraHandledRef.current = false;
+      const activeScanner = scanner;
+      const cleanupCamera = async () => {
+        try {
+          if (activeScanner?.isScanning) await activeScanner.stop();
+          activeScanner?.clear();
+        } catch (error) {
+          console.error('Could not stop barcode camera', error);
+        }
+      };
+      cleanupCamera();
+    };
+    // handleScan reads refs and only calls stable state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cameraOpen]);
 
   const handleAddToCart = (item) => {
     setCart(prev => [
@@ -1641,8 +1709,36 @@ function FastSellTab({ customers, onSaleComplete }) {
               {scanBuffer}|
             </div>
           )}
+          <button
+            type="button"
+            onClick={() => setCameraOpen(open => !open)}
+            className="rounded-xl border border-white/40 bg-white/15 px-4 py-2.5 text-sm font-bold text-white hover:bg-white/25 transition-colors flex items-center gap-2"
+          >
+            {cameraOpen ? <X size={17} /> : <Camera size={17} />}
+            {cameraOpen ? 'بستن کمره' : 'اسکن با کمره'}
+          </button>
         </div>
       </div>
+
+      {cameraOpen && (
+        <div className="rounded-2xl border border-orange-200 bg-white p-4 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <p className="font-bold text-black">بارکد را مقابل کمره بگیرید</p>
+            <span className="text-xs text-gray-500">
+              {cameraError ? 'کمره در دسترس نیست' : cameraRunning ? 'کمره فعال است' : 'در حال اتصال به کمره...'}
+            </span>
+          </div>
+          <div
+            id="fast-sell-camera-reader"
+            className="mx-auto w-full max-w-xl overflow-hidden rounded-xl bg-black [&_video]:w-full [&_video]:max-h-80 [&_video]:object-cover"
+          />
+          {cameraError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+              {cameraError}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 space-y-4">
@@ -1669,14 +1765,9 @@ function FastSellTab({ customers, onSaleComplete }) {
               <div className="divide-y divide-gray-200 max-h-[500px] overflow-y-auto">
                 {cart.map(it => (
                   <div key={it.key} className="p-4 flex items-center gap-3 hover:bg-gray-50 transition-colors">
-                    {it.product.photo_url ? (
-                      <img src={it.product.photo_url} alt={it.product.name}
-                        className="w-14 h-14 rounded-xl object-cover border border-gray-300 shrink-0" />
-                    ) : (
-                      <div className="w-14 h-14 rounded-xl bg-gray-200 text-black flex items-center justify-center font-bold text-lg shrink-0 border border-gray-300">
-                        {it.product.name?.charAt(0).toUpperCase()}
-                      </div>
-                    )}
+                    <div className="w-14 h-14 rounded-xl bg-gray-200 text-black flex items-center justify-center font-bold text-lg shrink-0 border border-gray-300">
+                      {it.product.name?.charAt(0).toUpperCase()}
+                    </div>
                     <div className="flex-1 min-w-0">
                       <p className="font-bold text-black truncate">{it.product.name}</p>
                       <p className="text-[11px] text-gray-600 mt-0.5">
@@ -2051,14 +2142,9 @@ function FastSellItemModal({ product, onClose, onAdd }) {
         <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
 
           <div className="flex items-center gap-3 p-3 bg-gray-50 border border-gray-300 rounded-2xl">
-            {product.photo_url ? (
-              <img src={product.photo_url} alt={product.name}
-                className="w-16 h-16 rounded-xl object-cover border border-gray-300 shrink-0" />
-            ) : (
-              <div className="w-16 h-16 rounded-xl bg-gray-200 text-black flex items-center justify-center font-bold text-xl shrink-0 border border-gray-300">
-                {product.name?.charAt(0).toUpperCase()}
-              </div>
-            )}
+            <div className="w-16 h-16 rounded-xl bg-gray-200 text-black flex items-center justify-center font-bold text-xl shrink-0 border border-gray-300">
+              {product.name?.charAt(0).toUpperCase()}
+            </div>
             <div className="min-w-0 flex-1">
               <p className="font-bold text-black truncate">{product.name}</p>
               {product.packaging_description && (
@@ -2848,10 +2934,6 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
             {selectedProduct && (
               <div className="mt-4 bg-white border border-gray-300 rounded-2xl p-4">
                 <div className="flex items-start gap-3">
-                  {selectedProduct.photo_url && (
-                    <img src={selectedProduct.photo_url} alt={selectedProduct.name}
-                      className="w-16 h-16 rounded-xl object-cover border border-gray-300 shrink-0" />
-                  )}
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-black">{selectedProduct.name}</p>
                     <p className="text-xs text-gray-600 mt-0.5">{selectedProduct.packaging_description}</p>
