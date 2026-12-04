@@ -133,6 +133,9 @@ const PAYMENT_META = {
   },
 };
 
+const getProductSaleMode = (product) => product.sale_mode
+  || (product.sub_module?.name || product.sub_module_name ? 'both' : 'wholesale');
+
 // ============ API ============
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
 const api = axios.create({ baseURL: API_BASE_URL, headers: { Accept: 'application/json' } });
@@ -311,6 +314,7 @@ export default function Sales() {
 
   const [returnSale, setReturnSale] = useState(null);
   const [returnDetailsSale, setReturnDetailsSale] = useState(null);
+  const [dailySalesRefresh, setDailySalesRefresh] = useState(0);
 
   const todayPersian = getTodayPersian();
 
@@ -470,11 +474,11 @@ export default function Sales() {
           </div>
           {activeTab === 'list' && (
             <button
-              onClick={() => setShowForm(true)}
+              onClick={() => { setActiveTab('wholesale'); setShowForm(true); }}
               className="bg-orange-500 hover:bg-orange-600 text-white px-5 py-3 rounded-xl text-sm font-bold transition-all shadow-sm flex items-center justify-center gap-2"
             >
               <Plus size={18} />
-              فروش جدید
+              فروش عمده جدید
             </button>
           )}
         </div>
@@ -491,6 +495,17 @@ export default function Sales() {
           >
             <ShoppingCart size={16} />
             لیست فروش‌ها
+          </button>
+          <button
+            onClick={() => setActiveTab('wholesale')}
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
+              activeTab === 'wholesale'
+                ? 'bg-orange-500 text-white shadow-sm'
+                : 'text-gray-700 hover:bg-gray-100'
+            }`}
+          >
+            <Boxes size={16} />
+            فروش عمده
           </button>
           <button
             onClick={() => setActiveTab('fastsell')}
@@ -595,7 +610,7 @@ export default function Sales() {
             ) : (
               <div className="bg-white rounded-2xl shadow-sm border border-gray-300 overflow-hidden">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[1500px]">
+                  <table className="w-full min-w-[1700px]">
                     <thead>
                       <tr className="bg-gray-100 border-b-2 border-gray-300">
                         <th className="text-right px-4 py-4 text-xs font-bold text-black w-14">#</th>
@@ -603,7 +618,9 @@ export default function Sales() {
                         <th className="text-right px-4 py-4 text-xs font-bold text-black">تاریخ فروش</th>
                         <th className="text-right px-4 py-4 text-xs font-bold text-black">مشتری</th>
                         <th className="text-right px-4 py-4 text-xs font-bold text-black">محصول</th>
+                        <th className="text-right px-4 py-4 text-xs font-bold text-black">نوع فروش</th>
                         <th className="text-right px-4 py-4 text-xs font-bold text-black">فروش</th>
+                        <th className="text-right px-4 py-4 text-xs font-bold text-black">قیمت فی واحد</th>
                         <th className="text-right px-4 py-4 text-xs font-bold text-black">مبلغ کل</th>
                         <th className="text-right px-4 py-4 text-xs font-bold text-black">وضعیت</th>
                         <th className="text-right px-4 py-4 text-xs font-bold text-black">پرداخت‌شده</th>
@@ -678,8 +695,23 @@ export default function Sales() {
                             </td>
 
                             <td className="px-4 py-4">
+                              <span className={`inline-flex rounded-lg border px-2.5 py-1 text-xs font-bold ${
+                                s.sale_channel === 'retail'
+                                  ? 'border-gray-300 bg-gray-100 text-black'
+                                  : 'border-gray-300 bg-white text-black'
+                              }`}>
+                                {s.sale_channel === 'retail' ? 'پرچون' : 'عمده'}
+                              </span>
+                            </td>
+
+                            <td className="px-4 py-4">
                               <div className="text-sm font-bold text-black">
                                 {s.qty_sold} × {s.sale_unit_name}
+                              </div>
+                            </td>
+                            <td className="px-4 py-4 whitespace-nowrap">
+                              <div className="text-sm font-bold text-black">
+                                {Number(s.unit_price).toLocaleString()} {s.currency || 'AFN'}
                               </div>
                             </td>
                             <td className="px-4 py-4">
@@ -815,22 +847,43 @@ export default function Sales() {
           </>
         )}
 
+        {activeTab === 'wholesale' && (
+          <div className="space-y-4">
+            <DailySalesPanel channel="wholesale" refreshKey={dailySalesRefresh}>
+              <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+                <h2 className="text-lg font-bold text-gray-900">ثبت فروش عمده</h2>
+                <p className="mt-1 text-sm text-gray-600">فروش عمده با واحد اصلی محصول ثبت می‌شود.</p>
+                <button
+                  type="button"
+                  onClick={() => setShowForm(true)}
+                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-orange-500 px-5 py-3 text-sm font-bold text-white hover:bg-orange-600"
+                >
+                  <Plus size={17} /> فروش عمده جدید
+                </button>
+              </div>
+            </DailySalesPanel>
+          </div>
+        )}
+
         {/* FAST SELL TAB */}
         {activeTab === 'fastsell' && (
-          <FastSellTab
-            customers={customers}
-            onSaleComplete={(result) => {
-              setActiveTab('list');
-              fetchSales(searchTerm, paymentFilter);
-              fetchRefs();
-              if (result.invoice) setInvoiceSale(result.invoice);
-              setToast({
-                show: true,
-                message: `✅ ${result.createdCount} فروش با موفقیت ثبت شد${result.failedCount ? ` — ${result.failedCount} ناموفق` : ''}`,
-                type: result.failedCount ? 'warning' : 'success',
-              });
-            }}
-          />
+          <DailySalesPanel channel="retail" refreshKey={dailySalesRefresh}>
+            <FastSellTab
+              customers={customers}
+              onSaleComplete={(result) => {
+                setDailySalesRefresh(value => value + 1);
+                setActiveTab('list');
+                fetchSales(searchTerm, paymentFilter);
+                fetchRefs();
+                if (result.invoice) setInvoiceSale(result.invoice);
+                setToast({
+                  show: true,
+                  message: `✅ ${result.createdCount} فروش با موفقیت ثبت شد${result.failedCount ? ` — ${result.failedCount} ناموفق` : ''}`,
+                  type: result.failedCount ? 'warning' : 'success',
+                });
+              }}
+            />
+          </DailySalesPanel>
         )}
 
         {/* MODALS */}
@@ -841,6 +894,7 @@ export default function Sales() {
             onClose={() => setShowForm(false)}
             onSaved={(payload) => {
               setShowForm(false);
+              setDailySalesRefresh(value => value + 1);
               fetchSales(searchTerm, paymentFilter);
               fetchRefs();
               if (payload?.invoice) setInvoiceSale(payload.invoice);
@@ -1367,6 +1421,7 @@ function QuickReturnModal({ sale, onClose, onReturned }) {
    ============================================================ */
 function FastSellTab({ customers, onSaleComplete }) {
   const [productsReady, setProductsReady] = useState(false);
+  const [manualProducts, setManualProducts] = useState([]);
   const productsById = useRef(new Map());
   const productsByBarcode = useRef(new Map());
 
@@ -1376,6 +1431,7 @@ function FastSellTab({ customers, onSaleComplete }) {
       try {
         const { data } = await api.get('/products-stock');
         if (cancelled) return;
+        setManualProducts(data || []);
         productsById.current = new Map((data || []).map(p => [Number(p.id), p]));
         productsByBarcode.current = new Map(
           (data || []).filter(p => p.barcode).map(p => [String(p.barcode), p])
@@ -1389,6 +1445,7 @@ function FastSellTab({ customers, onSaleComplete }) {
   const refreshProductCache = async () => {
     try {
       const { data } = await api.get('/products-stock');
+      setManualProducts(data || []);
       productsById.current = new Map((data || []).map(p => [Number(p.id), p]));
       productsByBarcode.current = new Map(
         (data || []).filter(p => p.barcode).map(p => [String(p.barcode), p])
@@ -1397,6 +1454,7 @@ function FastSellTab({ customers, onSaleComplete }) {
   };
 
   const [scanBuffer, setScanBuffer] = useState('');
+  const [scanInputValue, setScanInputValue] = useState('');
   const [scanStatus, setScanStatus] = useState(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraRunning, setCameraRunning] = useState(false);
@@ -1406,9 +1464,11 @@ function FastSellTab({ customers, onSaleComplete }) {
   const lastKeyTimeRef = useRef(0);
   const resetTimerRef = useRef(null);
 
-  const [activeProduct, setActiveProduct] = useState(null);
-
   const [cart, setCart] = useState([]);
+  const [cartModalOpen, setCartModalOpen] = useState(false);
+  const [manualPickerOpen, setManualPickerOpen] = useState(false);
+  const [manualSearch, setManualSearch] = useState('');
+  const [manualProduct, setManualProduct] = useState(null);
   const [customerId, setCustomerId] = useState('');
   const [addingCustomer, setAddingCustomer] = useState(false);
   const [newCustomer, setNewCustomer] = useState({ name: '', lastname: '', phone: '', address: '' });
@@ -1466,22 +1526,74 @@ function FastSellTab({ customers, onSaleComplete }) {
   }, []);
 
   const handleScan = async (code) => {
-    let found = productsByBarcode.current.get(String(code));
-    if (!found) {
-      try {
-        const { data } = await api.post('/products/barcode', { barcode: code });
-        found = data;
-        productsById.current.set(Number(data.id), data);
-        if (data.barcode) productsByBarcode.current.set(String(data.barcode), data);
-      } catch {
-        setScanStatus({ type: 'error', message: `❌ بارکد ${code} یافت نشد` });
-        setTimeout(() => setScanStatus(null), 2800);
-        return;
-      }
+    let found;
+    try {
+      const { data } = await api.post('/products/barcode', { barcode: code });
+      found = data;
+      productsById.current.set(Number(data.id), data);
+      if (data.barcode) productsByBarcode.current.set(String(data.barcode), data);
+    } catch (error) {
+      setScanStatus({
+        type: 'error',
+        message: error.response?.status === 404
+          ? `❌ بارکد ${code} یافت نشد`
+          : error.response?.data?.message || 'خطا در دریافت محصول از سرور',
+      });
+      setTimeout(() => setScanStatus(null), 2800);
+      return;
     }
-    setScanStatus({ type: 'success', message: `✅ ${found.name}` });
+    const saleMode = getProductSaleMode(found);
+    if (saleMode === 'wholesale') {
+      setScanStatus({ type: 'error', message: `${found.name} فقط برای فروش عمده تنظیم شده است` });
+      setTimeout(() => setScanStatus(null), 2800);
+      return;
+    }
+
+    const subModuleName = found.sub_module?.name || found.sub_module_name;
+    const moduleName = found.module?.name || found.module_name;
+    const saleUnit = saleMode === 'both' || (saleMode === 'retail' && subModuleName)
+      ? 'sub_module'
+      : 'module';
+    const unitLabel = saleUnit === 'sub_module' ? subModuleName : moduleName;
+    if (!unitLabel) {
+      setScanStatus({ type: 'error', message: `واحد پرچون ${found.name} تنظیم نشده است` });
+      setTimeout(() => setScanStatus(null), 2800);
+      return;
+    }
+
+    const scannedItem = {
+      product: found,
+      sale_unit: saleUnit,
+      sale_unit_label: unitLabel,
+      price_based_on: saleUnit,
+      deduct_from: saleUnit === 'sub_module' ? 'cans' : 'cartons',
+      qty: 1,
+      unit_price: saleUnit === 'sub_module'
+        ? Number(found.sell_price_sub_module || found.price) || 0
+        : Number(found.sell_price_module || found.price) || 0,
+      currency: found.currency || 'AFN',
+      exchange_rate: Number(found.exchange_rate) || 1,
+    };
+
+    setCart(previous => {
+      const existing = previous.find(item =>
+        item.product.id === found.id && item.sale_unit === saleUnit
+      );
+      if (existing) {
+        return previous.map(item => item.key === existing.key
+          ? { ...item, qty: Number(item.qty) + 1 }
+          : item
+        );
+      }
+      return [...previous, {
+        ...scannedItem,
+        key: `${found.id}-${saleUnit}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      }];
+    });
+    setCartModalOpen(true);
+
+    setScanStatus({ type: 'success', message: `✅ ${found.name} — ${unitLabel} اضافه شد` });
     setTimeout(() => setScanStatus(null), 1500);
-    setActiveProduct(found);
   };
 
   useEffect(() => {
@@ -1547,13 +1659,6 @@ function FastSellTab({ customers, onSaleComplete }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraOpen]);
 
-  const handleAddToCart = (item) => {
-    setCart(prev => [
-      ...prev,
-      { ...item, key: `${item.product.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` },
-    ]);
-    setActiveProduct(null);
-  };
   const removeItem = (key) => setCart(prev => prev.filter(i => i.key !== key));
 
   const totals = useMemo(() => {
@@ -1565,8 +1670,14 @@ function FastSellTab({ customers, onSaleComplete }) {
       totalAfn += conv.afn;
       totalUsd += conv.usd;
     }
-    return { totalOriginal, totalAfn, totalUsd, count: cart.length };
+    return {
+      totalOriginal,
+      totalAfn,
+      totalUsd,
+      count: cart.reduce((sum, item) => sum + Number(item.qty || 0), 0),
+    };
   }, [cart]);
+  const hasUsdCurrency = cart.some(item => String(item.currency).toUpperCase() === 'USD');
 
   const paid = useMemo(() => {
     if (paymentType === 'cash') return totals.totalOriginal;
@@ -1612,6 +1723,7 @@ function FastSellTab({ customers, onSaleComplete }) {
           customer_id: cid,
           product_id: it.product.id,
           sale_unit: it.sale_unit,
+          sale_channel: 'retail',
           qty_sold: Number(it.qty),
           unit_price: Number(it.unit_price),
           price_based_on: it.price_based_on,
@@ -1669,6 +1781,7 @@ function FastSellTab({ customers, onSaleComplete }) {
 
     if (failed.length === 0) {
       setCart([]);
+      setCartModalOpen(false);
       setAssignedLoanReturnDate('');
       await refreshProductCache();
       onSaleComplete?.({ createdCount: created.length, failedCount: 0, invoice: invoiceData });
@@ -1680,44 +1793,76 @@ function FastSellTab({ customers, onSaleComplete }) {
 
   return (
     <div className="space-y-4">
-      {scanStatus && (
-        <div className={`rounded-2xl p-4 shadow-sm border-2 flex items-center gap-3 transition-all ${
-          scanStatus.type === 'success'
-            ? 'bg-white border-orange-500 text-orange-600'
-            : 'bg-rose-50 border-rose-500 text-rose-700'
-        }`}>
-          {scanStatus.type === 'success' ? <CheckCircle2 size={22} /> : <AlertCircle size={22} />}
-          <span className="font-bold text-sm">{scanStatus.message}</span>
-        </div>
-      )}
-
-      <div className="bg-orange-500 p-5 rounded-2xl shadow-sm text-white">
-        <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center">
-              <ScanLine size={26} className="animate-pulse" />
+      <div className="rounded-2xl border border-gray-300 bg-white p-3 sm:p-4 shadow-sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 text-gray-700">
+              <ScanLine size={21} />
             </div>
             <div>
-              <h2 className="font-bold text-lg">فروش پرچون — اسکن بارکد</h2>
-              <p className="text-xs text-orange-100 mt-0.5">
-                {productsReady ? 'آماده اسکن — بارکد را با موبایل یا دستگاه اسکن کنید' : 'در حال بارگذاری محصولات...'}
+              <h2 className="font-bold text-base text-black">بارکد اسکن کنید</h2>
+              <p className="mt-0.5 text-xs text-gray-500">
+                {productsReady ? 'بارکد را با دستگاه یا کمره اسکن کنید، یا محصول را دستی انتخاب کنید' : 'در حال بارگذاری محصولات...'}
               </p>
             </div>
           </div>
-          {scanBuffer && (
-            <div className="bg-white/20 rounded-xl px-4 py-2 font-mono text-sm font-bold min-w-[120px] text-center">
-              {scanBuffer}|
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={() => setCameraOpen(open => !open)}
-            className="rounded-xl border border-white/40 bg-white/15 px-4 py-2.5 text-sm font-bold text-white hover:bg-white/25 transition-colors flex items-center gap-2"
+          <form
+            className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row"
+            onSubmit={event => {
+              event.preventDefault();
+              const code = scanInputValue.trim();
+              if (!code) return;
+              handleScan(code);
+              setScanInputValue('');
+            }}
           >
-            {cameraOpen ? <X size={17} /> : <Camera size={17} />}
-            {cameraOpen ? 'بستن کمره' : 'اسکن با کمره'}
-          </button>
+            <input
+              value={scanInputValue}
+              onChange={event => setScanInputValue(event.target.value)}
+              placeholder="بارکد..."
+              aria-label="بارکد محصول"
+              className="min-w-0 rounded-xl border border-gray-300 px-3 py-2.5 text-sm text-black outline-none focus:border-orange-500 sm:w-40"
+              dir="ltr"
+              autoComplete="off"
+              autoFocus
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setManualPickerOpen(true)}
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm font-bold text-gray-800 hover:bg-gray-50 sm:flex-none"
+              >
+                <Plus size={16} /> دستی
+              </button>
+              <button
+                type="button"
+                onClick={() => setCameraOpen(open => !open)}
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm font-bold text-gray-800 hover:bg-gray-50 sm:flex-none"
+              >
+                {cameraOpen ? <X size={17} /> : <Camera size={17} />}
+                {cameraOpen ? 'بستن کمره' : 'کمره'}
+              </button>
+              {cart.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCartModalOpen(true)}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-orange-500 px-3 py-2.5 text-sm font-bold text-white hover:bg-orange-600 sm:flex-none"
+                >
+                  <ShoppingCart size={16} /> سبد ({totals.count})
+                </button>
+              )}
+            </div>
+          </form>
         </div>
+        {scanStatus && (
+          <div className={`mt-3 rounded-xl border p-3 text-sm font-bold ${
+            scanStatus.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+              : 'border-rose-200 bg-rose-50 text-rose-700'
+          }`}>
+            {scanStatus.message}
+          </div>
+        )}
       </div>
 
       {cameraOpen && (
@@ -1740,6 +1885,25 @@ function FastSellTab({ customers, onSaleComplete }) {
         </div>
       )}
 
+      {cartModalOpen && cart.length > 0 && (
+      <div className="fixed inset-0 z-[160] flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+        <div className="flex max-h-[96dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl border border-gray-300 bg-gray-50 shadow-2xl sm:max-h-[92vh] sm:rounded-2xl">
+          <div className="flex shrink-0 items-center justify-between border-b border-gray-200 bg-white px-4 py-3 sm:px-5">
+            <div className="flex items-center gap-2 font-bold text-black">
+              <ShoppingCart size={18} />
+              سبد فروش پرچون
+              <span className="rounded-full bg-orange-500 px-2 py-0.5 text-xs text-white">{totals.count}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCartModalOpen(false)}
+              aria-label="بستن سبد فروش"
+              className="rounded-lg border border-gray-300 p-2 text-gray-600 hover:bg-gray-100"
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <div className="overflow-y-auto p-3 sm:p-4">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 space-y-4">
           <div className="bg-white rounded-2xl shadow-sm border border-gray-300 overflow-hidden">
@@ -1776,11 +1940,22 @@ function FastSellTab({ customers, onSaleComplete }) {
                           {(it.qty * it.unit_price).toLocaleString()} {it.currency}
                         </span>
                       </p>
-                      <p className="text-[10px] text-gray-500 mt-0.5 font-bold">
-                        واحد فروش: {it.sale_unit_label}
-                        {it.deduct_from && ` (کسر از ${it.deduct_from === 'cartons' ? 'کارتن' : 'بوتل'})`}
-                      </p>
                     </div>
+                    <label className="flex shrink-0 flex-col items-center gap-1 text-[10px] font-bold text-gray-500">
+                      تعداد
+                      <input
+                        type="number"
+                        min="1"
+                        value={it.qty}
+                        onChange={(event) => {
+                          const qty = Math.max(1, Number(event.target.value) || 1);
+                          setCart(previous => previous.map(item => item.key === it.key ? { ...item, qty } : item));
+                        }}
+                        className="w-20 rounded-lg border border-gray-300 px-2 py-1.5 text-center text-sm font-bold text-black"
+                        dir="ltr"
+                        aria-label={`تعداد ${it.product.name}`}
+                      />
+                    </label>
                     <button
                       onClick={() => removeItem(it.key)}
                       className="p-2 rounded-lg bg-white border border-gray-300 text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
@@ -1888,7 +2063,7 @@ function FastSellTab({ customers, onSaleComplete }) {
                         key={v}
                         onClick={() => setPaymentType(v)}
                         className={`flex flex-col items-center gap-1 py-3 rounded-xl border-2 font-bold transition-all text-sm ${
-                          active ? 'border-orange-500 bg-orange-500 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                          active ? 'border-orange-600 bg-gradient-to-r from-orange-600 to-amber-500 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
                         }`}
                       >
                         <Icon size={16} />
@@ -1938,33 +2113,39 @@ function FastSellTab({ customers, onSaleComplete }) {
         </div>
 
         <div className="space-y-4">
-          <div className="bg-white border-2 border-orange-500 rounded-2xl p-5 text-black sticky top-4 shadow-sm">
+          <div className="sticky top-4 rounded-2xl border border-gray-300 bg-white p-5 text-black shadow-sm">
             <p className="text-sm font-bold mb-1 text-gray-600">جمع کل سبد</p>
             <p className="text-3xl font-black mb-1">
               {totals.totalOriginal.toLocaleString()}
               <span className="text-base mr-1">{cart[0]?.currency || 'AFN'}</span>
             </p>
-            <div className="bg-gray-100 rounded-xl p-3 mt-3 space-y-1 text-xs border border-gray-200">
-              <div className="flex justify-between">
-                <span className="text-gray-600">معادل AFN:</span>
-                <b>{totals.totalAfn.toLocaleString()} AFN</b>
+            {hasUsdCurrency && (
+              <div className="mt-3 space-y-1 rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">معادل افغانی:</span>
+                  <b>{totals.totalAfn.toLocaleString()} AFN</b>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">معادل دالر:</span>
+                  <b>$ {totals.totalUsd.toLocaleString()}</b>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">معادل USD:</span>
-                <b>$ {totals.totalUsd.toLocaleString()}</b>
-              </div>
-            </div>
+            )}
 
-            <div className="border-t border-gray-300 mt-3 pt-3 space-y-1 text-sm">
-              <div className="flex justify-between">
-                <span className="text-gray-600">پرداخت‌شده:</span>
-                <b>{paid.toLocaleString()}</b>
+            {paymentType !== 'cash' && (
+              <div className="mt-3 space-y-1 border-t border-gray-300 pt-3 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">پرداخت‌شده:</span>
+                  <b>{paid.toLocaleString()} {cart[0]?.currency || 'AFN'}</b>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">باقی‌مانده:</span>
+                  <b className={remaining > 0 ? 'text-rose-600' : ''}>
+                    {remaining.toLocaleString()} {cart[0]?.currency || 'AFN'}
+                  </b>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">باقی‌مانده:</span>
-                <b className={remaining > 0 ? 'text-rose-600' : ''}>{remaining.toLocaleString()}</b>
-              </div>
-            </div>
+            )}
 
             {submitError && (
               <div className="mt-3 p-2.5 rounded-lg bg-rose-50 border border-rose-300 text-rose-700 text-xs font-bold flex items-center gap-1">
@@ -1980,7 +2161,7 @@ function FastSellTab({ customers, onSaleComplete }) {
               {submitting ? (
                 <><Loader2 size={18} className="animate-spin" /> در حال ثبت...</>
               ) : (
-                <><Receipt size={18} /> ثبت فروش ({totals.count} قلم)</>
+                <>ثبت فروش ({totals.count} قلم)</>
               )}
             </button>
 
@@ -2008,12 +2189,86 @@ function FastSellTab({ customers, onSaleComplete }) {
           )}
         </div>
       </div>
+          </div>
+        </div>
+      </div>
+      )}
 
-      {activeProduct && (
+      {manualPickerOpen && (
+        <div className="fixed inset-0 z-[170] flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
+            <div className="flex items-center justify-between border-b border-gray-200 p-4">
+              <h3 className="font-bold text-black">انتخاب محصول برای فروش پرچون</h3>
+              <button
+                type="button"
+                onClick={() => { setManualPickerOpen(false); setManualSearch(''); }}
+                aria-label="بستن انتخاب محصول"
+                className="rounded-lg border border-gray-300 p-2 text-gray-600 hover:bg-gray-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="border-b border-gray-200 p-3">
+              <input
+                value={manualSearch}
+                onChange={event => setManualSearch(event.target.value)}
+                placeholder="جستجوی نام یا بارکد محصول..."
+                className="w-full rounded-xl border border-gray-300 px-3 py-2.5 text-sm outline-none focus:border-orange-500"
+              />
+            </div>
+            <div className="overflow-y-auto p-3">
+              {manualProducts
+                .filter(product => getProductSaleMode(product) !== 'wholesale')
+                .filter(product => `${product.name || ''} ${product.barcode || ''}`.toLowerCase().includes(manualSearch.toLowerCase()))
+                .map(product => (
+                  <button
+                    type="button"
+                    key={product.id}
+                    onClick={() => {
+                      setManualPickerOpen(false);
+                      setManualSearch('');
+                      setManualProduct(product);
+                    }}
+                    className="mb-2 flex w-full items-center justify-between gap-3 rounded-xl border border-gray-200 p-3 text-right hover:border-orange-300 hover:bg-orange-50"
+                  >
+                    <span className="min-w-0">
+                      <strong className="block truncate text-sm text-black">{product.name}</strong>
+                      <span className="text-xs text-gray-500">{product.barcode || 'بدون بارکد'}</span>
+                    </span>
+                    <Plus size={18} className="shrink-0 text-orange-600" />
+                  </button>
+                ))}
+              {manualProducts.filter(product => getProductSaleMode(product) !== 'wholesale').length === 0 && (
+                <p className="p-6 text-center text-sm text-gray-500">محصول پرچون برای فروش دستی موجود نیست</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {manualProduct && (
         <FastSellItemModal
-          product={activeProduct}
-          onClose={() => setActiveProduct(null)}
-          onAdd={handleAddToCart}
+          product={manualProduct}
+          onClose={() => setManualProduct(null)}
+          onAdd={item => {
+            setCart(previous => {
+              const existing = previous.find(row =>
+                row.product.id === item.product.id && row.sale_unit === item.sale_unit
+              );
+              if (existing) {
+                return previous.map(row => row.key === existing.key
+                  ? { ...row, qty: Number(row.qty) + Number(item.qty) }
+                  : row
+                );
+              }
+              return [...previous, {
+                ...item,
+                key: `${item.product.id}-${item.sale_unit}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              }];
+            });
+            setManualProduct(null);
+            setCartModalOpen(true);
+          }}
         />
       )}
 
@@ -2188,27 +2443,7 @@ function FastSellItemModal({ product, onClose, onAdd }) {
             </div>
           </div>
 
-          {availableUnits.length > 1 && (
-            <div className="bg-gray-50 p-3 rounded-xl border border-gray-300">
-              <label className="text-[11px] font-bold text-black block mb-2 flex items-center gap-1">
-                <ArrowDownRight size={14} /> اول از کدام موجودی کسر شود؟
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {availableUnits.map(u => {
-                   const deductVal = u.v === 'module' ? 'cartons' : u.v === 'sub_module' ? 'cans' : 'pieces';
-                   const active = deductFrom === deductVal;
-                   return (
-                    <button type="button" key={deductVal} onClick={() => setDeductFrom(deductVal)}
-                      className={`flex-1 py-2 px-3 rounded-lg border-2 text-xs font-bold transition-all whitespace-nowrap ${
-                        active ? 'border-orange-500 bg-orange-500 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100'
-                      }`}>
-                      از {u.label}
-                    </button>
-                   );
-                })}
-              </div>
-            </div>
-          )}
+         
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -2307,6 +2542,9 @@ function InvoiceModal({ invoice, onClose }) {
   if (!invoice) return null;
 
   const sales = Array.isArray(invoice.sales) ? invoice.sales : [];
+  const isRetailInvoice = invoice.sale_channel === 'retail'
+    || sales.some(sale => sale.sale_channel === 'retail');
+  const hasUsdSales = sales.some(sale => String(sale.currency).toUpperCase() === 'USD');
 
   const totalAfn = sales.reduce((sum, s) => sum + Number(s.total_price_afn || 0), 0);
   const totalUsd = sales.reduce((sum, s) => sum + Number(s.total_price_usd || 0), 0);
@@ -2330,7 +2568,9 @@ function InvoiceModal({ invoice, onClose }) {
         <title>فاکتور ${invoice.invoice_number}</title>
         <style>
           * { font-family: Tahoma, Arial, sans-serif; box-sizing: border-box; margin:0; padding:0; }
-          body { padding: 30px; background:#fff; color:#111; }
+          @page { size: ${isRetailInvoice ? '58mm auto' : 'A4'}; margin: ${isRetailInvoice ? '2mm' : '12mm'}; }
+          body { padding: ${isRetailInvoice ? '0' : '30px'}; background:#fff; color:#111; }
+          ${isRetailInvoice ? 'body { width: 54mm; margin: 0 auto; }' : ''}
         </style>
       </head>
       <body>${printContents}</body>
@@ -2346,18 +2586,22 @@ function InvoiceModal({ invoice, onClose }) {
       const { jsPDF } = await import('jspdf');
       const canvas = await html2canvas(printRef.current, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
       const img = canvas.toDataURL('image/png');
-      const pdf = new jsPDF('p', 'mm', 'a4');
+      const receiptHeight = (canvas.height * 54) / canvas.width + 4;
+      const pdf = isRetailInvoice
+        ? new jsPDF('p', 'mm', [58, Math.max(58, receiptHeight)])
+        : new jsPDF('p', 'mm', 'a4');
       const pageW = pdf.internal.pageSize.getWidth();
-      const imgW  = pageW - 20;
+      const margin = isRetailInvoice ? 2 : 10;
+      const imgW  = pageW - margin * 2;
       const imgH  = (canvas.height * imgW) / canvas.width;
-      pdf.addImage(img, 'PNG', 10, 10, imgW, imgH);
+      pdf.addImage(img, 'PNG', margin, margin, imgW, imgH);
       pdf.save(`invoice-${invoice.invoice_number}.pdf`);
     } catch { handlePrint(); }
   };
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden my-8">
+      <div className={`bg-white rounded-2xl shadow-2xl w-full ${isRetailInvoice ? 'max-w-xl' : 'max-w-4xl'} overflow-hidden my-8`}>
         <div className="bg-orange-500 p-5 flex items-center justify-between">
           <h3 className="text-lg font-bold text-white flex items-center gap-2">
             <FileText size={22} /> پیش‌نمایش فاکتور
@@ -2375,8 +2619,69 @@ function InvoiceModal({ invoice, onClose }) {
           </div>
         </div>
 
-        <div className="p-8 bg-gray-100 max-h-[80vh] overflow-y-auto">
-          <div ref={printRef} className="bg-white p-10 mx-auto shadow-sm" style={{ width: '210mm', minHeight: '297mm', fontFamily: 'Tahoma, Arial, sans-serif', direction: 'rtl', color: '#000' }}>
+        <div className="p-4 sm:p-8 bg-gray-100 max-h-[80vh] overflow-y-auto">
+          <div
+            ref={printRef}
+            className={`bg-white mx-auto shadow-sm ${isRetailInvoice ? 'p-3' : 'p-10'}`}
+            style={{
+              width: isRetailInvoice ? '54mm' : '210mm',
+              minHeight: isRetailInvoice ? undefined : '297mm',
+              fontFamily: 'Tahoma, Arial, sans-serif',
+              direction: 'rtl',
+              color: '#000',
+            }}
+          >
+          {isRetailInvoice ? (
+            <div style={{ width: '100%', fontSize: '10px', lineHeight: 1.5 }}>
+              <div style={{ textAlign: 'center', borderBottom: '1px dashed #555', paddingBottom: '6px', marginBottom: '6px' }}>
+                <strong style={{ display: 'block', fontSize: '14px' }}>رسید فروش پرچون</strong>
+                <span>{invoice.invoice_number}</span>
+                <br />
+                <span>{invoice.sale_date || toAfghanDate(invoice.created_at)}</span>
+              </div>
+
+              <div>
+                {sales.map((sale, index) => (
+                  <div key={sale.id || index} style={{ borderBottom: '1px dashed #aaa', padding: '5px 0' }}>
+                    <strong style={{ display: 'block', fontSize: '11px' }}>{sale.product_name}</strong>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '4px' }}>
+                      <span>{sale.qty_sold} × {Number(sale.unit_price).toLocaleString()} {sale.currency || 'AFN'}</span>
+                      <strong>{Number(sale.total_price).toLocaleString()} {sale.currency || 'AFN'}</strong>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div style={{ paddingTop: '6px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
+                  <span>مجموع کل</span>
+                  <span>{totalAfn.toLocaleString()} AFN</span>
+                </div>
+                {hasUsdSales && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>مجموع دالر</span>
+                    <span>$ {totalUsd.toLocaleString()}</span>
+                  </div>
+                )}
+                {paidAfn > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>پرداخت‌شده</span>
+                    <span>{paidAfn.toLocaleString()} AFN</span>
+                  </div>
+                )}
+                {remAfn > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
+                    <span>باقی‌مانده</span>
+                    <span>{remAfn.toLocaleString()} AFN</span>
+                  </div>
+                )}
+              </div>
+              <div style={{ borderTop: '1px dashed #555', marginTop: '7px', paddingTop: '5px', textAlign: 'center' }}>
+                سپاس از خرید شما
+              </div>
+            </div>
+          ) : (
+            <div style={{ width: '210mm', minHeight: '297mm' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2px solid #f97316', paddingBottom: '20px', marginBottom: '30px' }}>
               <div>
                 <h1 style={{ fontSize: '28px', fontWeight: 'bold', color: '#f97316', margin: 0 }}>نام فروشگاه شما</h1>
@@ -2472,6 +2777,8 @@ function InvoiceModal({ invoice, onClose }) {
             <div style={{ textAlign: 'center', marginTop: '50px', fontSize: '10px', color: '#94a3b8' }}>
               این فاکتور به صورت خودکار توسط سیستم تولید شده است.
             </div>
+            </div>
+          )}
           </div>
         </div>
       </div>
@@ -2512,11 +2819,176 @@ function KpiCard({ icon, label, value, valueAfn, valueUsd, color }) {
   );
 }
 
+function DailySalesPanel({ channel, refreshKey, children }) {
+  const [sales, setSales] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const isRetail = channel === 'retail';
+
+  const fetchChannelSales = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const { data } = await api.get('/sales', {
+        params: { sale_channel: channel },
+      });
+      setSales(data);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'خطا در دریافت لیست فروش‌ها');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchChannelSales();
+  }, [channel, refreshKey]);
+
+  const summarize = (items) => items.reduce((totals, sale) => {
+    totals.totalAfn += Number(sale.total_price_afn) || 0;
+    totals.totalUsd += Number(sale.total_price_usd) || 0;
+    totals.paidAfn += Number(sale.paid_amount_afn) || 0;
+    totals.paidUsd += Number(sale.paid_amount_usd) || 0;
+    totals.remainingAfn += Number(sale.remaining_amount_afn) || 0;
+    totals.remainingUsd += Number(sale.remaining_amount_usd) || 0;
+    return totals;
+  }, {
+    totalAfn: 0,
+    totalUsd: 0,
+    paidAfn: 0,
+    paidUsd: 0,
+    remainingAfn: 0,
+    remainingUsd: 0,
+  });
+
+  const todaySales = useMemo(
+    () => sales.filter(sale => sale.sale_date === getTodayPersian()),
+    [sales]
+  );
+  const totalSummary = useMemo(() => summarize(sales), [sales]);
+  const todaySummary = useMemo(() => summarize(todaySales), [todaySales]);
+
+  const hasUsdSales = sales.some(sale => String(sale.currency).toUpperCase() === 'USD');
+
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-bold text-black">
+          {isRetail ? 'فروش‌های پرچون' : 'فروش‌های عمده'}
+        </h2>
+        <button
+          type="button"
+          onClick={fetchChannelSales}
+          disabled={loading}
+          className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          بازخوانی
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          icon={<TrendingUp size={18} />}
+          label={`مجموع کل فروش ${isRetail ? 'پرچون' : 'عمده'}`}
+          valueAfn={totalSummary.totalAfn}
+          valueUsd={hasUsdSales ? totalSummary.totalUsd : undefined}
+        />
+        <KpiCard
+          icon={<ShoppingCart size={18} />}
+          label={`مجموع فروش ${isRetail ? 'پرچون' : 'عمده'} امروز`}
+          valueAfn={todaySummary.totalAfn}
+          valueUsd={hasUsdSales ? todaySummary.totalUsd : undefined}
+        />
+        <KpiCard
+          icon={<Wallet size={18} />}
+          label="دخل امروز"
+          valueAfn={todaySummary.paidAfn}
+          valueUsd={hasUsdSales ? todaySummary.paidUsd : undefined}
+        />
+        <KpiCard
+          icon={<HandCoins size={18} />}
+          label={`قرض ${isRetail ? 'پرچون' : 'عمده'} امروز`}
+          valueAfn={todaySummary.remainingAfn}
+          valueUsd={hasUsdSales ? todaySummary.remainingUsd : undefined}
+        />
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold text-rose-700">
+          {error}
+        </div>
+      )}
+
+      {children}
+
+      <div className="overflow-hidden rounded-2xl border border-gray-300 bg-white shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px] text-right">
+            <thead>
+              <tr className="border-b border-gray-300 bg-gray-50">
+                <th className="px-4 py-3 text-xs font-bold text-gray-700">فاکتور</th>
+                <th className="px-4 py-3 text-xs font-bold text-gray-700">محصول</th>
+                <th className="px-4 py-3 text-xs font-bold text-gray-700">مشتری</th>
+                <th className="px-4 py-3 text-xs font-bold text-gray-700">تعداد</th>
+                <th className="px-4 py-3 text-xs font-bold text-gray-700">قیمت فی واحد</th>
+                <th className="px-4 py-3 text-xs font-bold text-gray-700">مجموع</th>
+                <th className="px-4 py-3 text-xs font-bold text-gray-700">پرداخت</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {sales.map(sale => {
+                const payment = PAYMENT_META[sale.payment_type] || PAYMENT_META.cash;
+                return (
+                  <tr key={sale.id} className="text-sm hover:bg-gray-50">
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold">{sale.invoice_number}</td>
+                    <td className="px-4 py-3 font-bold">{sale.product_name}</td>
+                    <td className="px-4 py-3">{sale.customer_name || 'مشتری نقدی'}</td>
+                    <td className="whitespace-nowrap px-4 py-3">{sale.qty_sold} {sale.sale_unit_name}</td>
+                    <td className="whitespace-nowrap px-4 py-3 font-bold">
+                      {Number(sale.unit_price).toLocaleString()} {sale.currency || 'AFN'}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 font-bold">
+                      {Number(sale.total_price).toLocaleString()} {sale.currency || 'AFN'}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">{payment.text}</td>
+                  </tr>
+                );
+              })}
+              {!loading && sales.length === 0 && (
+                <tr>
+                  <td colSpan="7" className="px-4 py-10 text-center text-sm font-bold text-gray-500">
+                    فروشی ثبت نشده است
+                  </td>
+                </tr>
+              )}
+              {loading && (
+                <tr>
+                  <td colSpan="7" className="px-4 py-10 text-center text-sm font-bold text-gray-500">
+                    در حال بارگذاری...
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="border-t border-gray-200 bg-gray-50 px-4 py-3 text-xs font-bold text-gray-700">
+          تعداد کل فروش‌ها: {sales.length}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ============================================================
    SALE FORM MODAL
    ============================================================ */
 function SaleFormModal({ customers, products, onClose, onSaved }) {
   const [items, setItems] = useState([]);
+  const wholesaleProducts = useMemo(
+    () => products.filter(product => getProductSaleMode(product) !== 'retail'),
+    [products]
+  );
   const [form, setForm] = useState({
     customer_id: '',
     product_id: '',
@@ -2532,29 +3004,54 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
     sale_date: getTodayPersian(),
   });
 
-  const [preview, setPreview] = useState(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showUsdOption, setShowUsdOption] = useState(false);
+  const [barcode, setBarcode] = useState('');
+  const [scannedProduct, setScannedProduct] = useState(null);
+  const [barcodeLoading, setBarcodeLoading] = useState(false);
 
   const [addingCustomer, setAddingCustomer] = useState(false);
   const [newCustomer, setNewCustomer] = useState({ name: '', lastname: '', phone: '', address: '' });
   const [customerErrors, setCustomerErrors] = useState({});
 
   const selectedProduct = useMemo(
-    () => products.find(p => p.id === Number(form.product_id)),
-    [products, form.product_id]
+    () => products.find(p => p.id === Number(form.product_id))
+      || (scannedProduct?.id === Number(form.product_id) ? scannedProduct : null),
+    [products, form.product_id, scannedProduct]
   );
 
   const update = (k, v) => {
     setForm((f) => ({ ...f, [k]: v }));
     setError('');
-    setPreview(null);
   };
 
   const updateNewCustomer = (k, v) => {
     setNewCustomer((s) => ({ ...s, [k]: v }));
     setCustomerErrors((e) => ({ ...e, [k]: null }));
+  };
+
+  const lookupWholesaleBarcode = async () => {
+    const code = barcode.trim();
+    if (!code) return;
+    setBarcodeLoading(true);
+    setError('');
+    try {
+      const { data } = await api.post('/products/barcode', { barcode: code });
+      if (getProductSaleMode(data) === 'retail') {
+        setError(`${data.name} فقط برای فروش پرچون تنظیم شده است`);
+        return;
+      }
+      setScannedProduct(data);
+      setForm(current => ({ ...current, product_id: String(data.id) }));
+      setBarcode('');
+    } catch (requestError) {
+      setError(requestError.response?.status === 404
+        ? `محصول با بارکد ${code} یافت نشد`
+        : requestError.response?.data?.message || 'خطا در دریافت محصول از سرور');
+    } finally {
+      setBarcodeLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -2578,40 +3075,15 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
 
   const availableUnits = useMemo(() => {
     if (!selectedProduct) return [];
-    const list = [];
-    if (selectedProduct.module)         list.push({ v: 'module',         label: selectedProduct.module.name });
-    if (selectedProduct.sub_module)     list.push({ v: 'sub_module',     label: selectedProduct.sub_module.name });
-    if (selectedProduct.sub_sub_module) list.push({ v: 'sub_sub_module', label: selectedProduct.sub_sub_module.name });
-    return list;
+    return selectedProduct.module
+      ? [{ v: 'module', label: selectedProduct.module.name }]
+      : [];
   }, [selectedProduct]);
 
-  const handlePreview = async () => {
-    if (!form.product_id || !form.qty_sold) return;
-    setPreviewLoading(true);
-    setError('');
-    try {
-      const { data } = await api.post('/sales/preview', {
-        product_id: form.product_id,
-        sale_unit: form.sale_unit,
-        qty_sold: Number(form.qty_sold),
-      });
-      setPreview(data);
-    } catch (e) {
-      setError(e.response?.data?.message || 'خطا در پیش‌نمایش');
-    } finally {
-      setPreviewLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (form.product_id && form.qty_sold > 0) {
-      const t = setTimeout(handlePreview, 400);
-      return () => clearTimeout(t);
-    }
-  }, [form.product_id, form.sale_unit, form.qty_sold]);
-
   const totalPrice = Number(form.qty_sold || 0) * Number(form.unit_price || 0);
-  const totalConv = convertCurrency(totalPrice, form.currency, form.exchange_rate || 1);
+  const totalConv = form.currency === 'USD'
+    ? convertCurrency(totalPrice, form.currency, form.exchange_rate || 1)
+    : null;
 
   const paidAmount =
     form.payment_type === 'cash'        ? totalPrice
@@ -2642,7 +3114,6 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
       paid_amount: '',
       assigned_loan_return_date: '',
     }));
-    setPreview(null);
     setError('');
   };
 
@@ -2702,6 +3173,7 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
           customer_id: customerId,
           product_id:  it.form.product_id,
           sale_unit:   it.form.sale_unit,
+          sale_channel: 'wholesale',
           qty_sold:    Number(it.form.qty_sold),
           unit_price:  Number(it.form.unit_price),
           currency:    it.form.currency,
@@ -2761,7 +3233,7 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
     <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden my-8 border border-gray-300">
 
-        <div className="bg-orange-500 p-6 flex items-center justify-between">
+        <div className="bg-gradient-to-r from-orange-600 to-amber-500 p-6 flex items-center justify-between">
           <h3 className="text-lg font-bold text-white flex items-center gap-2">
             <ShoppingCart size={22} /> فاکتور فروش جدید
           </h3>
@@ -2823,7 +3295,7 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
 
           <div className="border-2 border-dashed border-gray-300 rounded-2xl p-4 bg-gray-50">
             <div className="flex items-center gap-2 mb-4">
-              <div className="w-7 h-7 rounded-lg bg-orange-500 text-white flex items-center justify-center">
+              <div className="w-7 h-7 rounded-lg bg-gradient-to-r from-orange-600 to-amber-500 text-white flex items-center justify-center">
                 <Plus size={15} />
               </div>
               <h4 className="font-bold text-gray-700 text-sm">
@@ -2858,22 +3330,62 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
                       setCustomerErrors({});
                     }}
                     className={`shrink-0 px-3 rounded-xl border-2 font-bold text-xs transition-all flex items-center justify-center ${
-                      addingCustomer ? 'border-rose-400 bg-rose-50 text-rose-600' : 'border-orange-500 bg-orange-50 text-orange-600'
+                      addingCustomer ? 'border-rose-400 bg-rose-50 text-rose-600' : 'border-amber-500 bg-amber-50 text-amber-700'
                     }`}>
                     {addingCustomer ? <X size={16} /> : <UserPlus size={16} />}
                   </button>
                 </div>
               </FormField>
 
+              <FormField label="اسکن بارکد عمده">
+                <div className="flex gap-2">
+                  <input
+                    value={barcode}
+                    onChange={event => setBarcode(event.target.value)}
+                    onKeyDown={event => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        lookupWholesaleBarcode();
+                      }
+                    }}
+                    placeholder="اسکن یا وارد کردن بارکد"
+                    className="form-input min-w-0"
+                    dir="ltr"
+                    autoComplete="off"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={lookupWholesaleBarcode}
+                    disabled={barcodeLoading || !barcode.trim()}
+                    className="shrink-0 rounded-xl bg-orange-500 px-3 text-white hover:bg-orange-600 disabled:opacity-50"
+                    aria-label="جستجوی بارکد"
+                  >
+                    {barcodeLoading ? <Loader2 size={17} className="animate-spin" /> : <ScanLine size={17} />}
+                  </button>
+                </div>
+              </FormField>
+
               <FormField label="محصول" required>
-                <select value={form.product_id} onChange={(e) => update('product_id', e.target.value)} className="form-input" required>
+                <select
+                  value={form.product_id}
+                  onChange={(e) => {
+                    setScannedProduct(null);
+                    update('product_id', e.target.value);
+                  }}
+                  className="form-input"
+                  required
+                >
                   <option value="">انتخاب محصول...</option>
-                  {products.map(p => (
+                  {wholesaleProducts.map(p => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                       {p.packaging_description && ` — ${p.packaging_description}`}
                     </option>
                   ))}
+                  {scannedProduct && !wholesaleProducts.some(p => Number(p.id) === Number(scannedProduct.id)) && (
+                    <option value={scannedProduct.id}>{scannedProduct.name}</option>
+                  )}
                 </select>
               </FormField>
             </div>
@@ -2932,25 +3444,11 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
             )}
 
             {selectedProduct && (
-              <div className="mt-4 bg-white border border-gray-300 rounded-2xl p-4">
-                <div className="flex items-start gap-3">
-                  <div className="flex-1 min-w-0">
-                    <p className="font-bold text-black">{selectedProduct.name}</p>
-                    <p className="text-xs text-gray-600 mt-0.5">{selectedProduct.packaging_description}</p>
-                    <div className="flex flex-wrap gap-2 mt-2 text-[10px]">
-                      {selectedProduct.module && (
-                        <span className="bg-gray-50 border border-gray-300 text-black px-2 py-0.5 rounded-full font-bold">
-                          📦 {selectedProduct.module.stock} {selectedProduct.module.name}
-                        </span>
-                      )}
-                      {selectedProduct.sub_module && (
-                        <span className="bg-gray-50 border border-gray-300 text-black px-2 py-0.5 rounded-full font-bold">
-                          🥤 {selectedProduct.sub_module.stock} {selectedProduct.sub_module.name}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
+              <div className="mt-4 rounded-xl border border-gray-200 bg-white p-3">
+                <p className="font-bold text-black">{selectedProduct.name}</p>
+                {selectedProduct.packaging_description && (
+                  <p className="mt-1 text-xs text-gray-500">{selectedProduct.packaging_description}</p>
+                )}
               </div>
             )}
 
@@ -2963,7 +3461,7 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
                       return (
                         <button type="button" key={v} onClick={() => update('sale_unit', v)}
                           className={`py-3 px-2 rounded-xl border-2 font-bold transition-all text-sm ${
-                            active ? 'border-orange-500 bg-orange-500 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                            active ? 'border-orange-600 bg-gradient-to-r from-orange-600 to-amber-500 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
                           }`}>
                           {label}
                         </button>
@@ -2980,70 +3478,7 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
               </div>
             )}
 
-            {preview && (
-              <div className="mt-4 bg-white border border-gray-300 rounded-2xl p-4 space-y-3">
-                <div className="text-xs font-bold text-black flex items-center gap-1">
-                  <Info size={14} /> پیش‌نمایش موجودی
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-gray-50 border border-gray-300 rounded-xl p-3">
-                    <p className="text-[10px] text-gray-600 font-bold mb-2">موجودی فعلی</p>
-                    <div className="text-xs text-black font-bold space-y-1">
-                      {preview.current_stock.module > 0 && (
-                        <div className="flex items-center gap-1">
-                          <span className="w-4">📦</span>
-                          {preview.current_stock.module} {selectedProduct.module?.name || 'کارتن'}
-                        </div>
-                      )}
-                      {preview.current_stock.sub_module > 0 && (
-                        <div className="flex items-center gap-1">
-                          <span className="w-4">🥤</span>
-                          {preview.current_stock.sub_module} {selectedProduct.sub_module?.name || 'قوطی'}
-                        </div>
-                      )}
-                      {preview.current_stock.sub_sub_module > 0 && (
-                        <div className="flex items-center gap-1">
-                          <span className="w-4">🔹</span>
-                          {preview.current_stock.sub_sub_module} {selectedProduct.sub_sub_module?.name || 'قطعه'}
-                        </div>
-                      )}
-                      {preview.current_stock.module === 0 && preview.current_stock.sub_module === 0 && preview.current_stock.sub_sub_module === 0 && (
-                        <div className="text-rose-600 font-bold">⚠️ موجودی صفر است</div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="bg-gray-50 border border-gray-300 rounded-xl p-3">
-                    <p className="text-[10px] text-gray-600 font-bold mb-2">بعد از فروش</p>
-                    <div className="text-xs text-black font-bold space-y-1">
-                      {preview.remaining_stock.module > 0 && (
-                        <div className="flex items-center gap-1">
-                          <span className="w-4">📦</span>
-                          {preview.remaining_stock.module} {selectedProduct.module?.name || 'کارتن'}
-                        </div>
-                      )}
-                      {preview.remaining_stock.sub_module > 0 && (
-                        <div className="flex items-center gap-1">
-                          <span className="w-4">🥤</span>
-                          {preview.remaining_stock.sub_module} {selectedProduct.sub_module?.name || 'قوطی'}
-                        </div>
-                      )}
-                      {preview.remaining_stock.sub_sub_module > 0 && (
-                        <div className="flex items-center gap-1">
-                          <span className="w-4">🔹</span>
-                          {preview.remaining_stock.sub_sub_module} {selectedProduct.sub_sub_module?.name || 'قطعه'}
-                        </div>
-                      )}
-                      {preview.remaining_stock.module === 0 && preview.remaining_stock.sub_module === 0 && preview.remaining_stock.sub_sub_module === 0 && (
-                        <div className="text-rose-600 font-bold">⚠️ ناموجود می‌شود</div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+            <div className={`grid grid-cols-1 gap-4 mt-4 ${form.currency === 'USD' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
               <FormField label="قیمت فروش هر واحد" required>
                 <input type="number" min="0" step="0.01" value={form.unit_price}
                   onChange={(e) => update('unit_price', e.target.value)}
@@ -3052,27 +3487,53 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
               </FormField>
 
               <FormField label="ارز" required>
-                <div className="grid grid-cols-2 gap-2">
-                  {['AFN', 'USD'].map(c => {
-                    const active = form.currency === c;
-                    return (
-                      <button type="button" key={c} onClick={() => update('currency', c)}
-                        className={`py-3 rounded-xl border-2 font-bold transition-all text-sm ${
-                          active ? 'border-orange-500 bg-orange-500 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
-                        }`}>
-                        {CURRENCY_LABEL[c]}
-                      </button>
-                    );
-                  })}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => update('currency', 'AFN')}
+                    className={`flex-1 rounded-xl border px-3 py-3 text-sm font-bold transition-colors ${
+                      form.currency === 'AFN'
+                        ? 'border-orange-600 bg-gradient-to-r from-orange-600 to-amber-500 text-white'
+                        : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                    }`}
+                  >
+                    افغانی
+                  </button>
+                  {showUsdOption ? (
+                    <button
+                      type="button"
+                      onClick={() => update('currency', 'USD')}
+                      className={`flex-1 rounded-xl border px-3 py-3 text-sm font-bold transition-colors ${
+                        form.currency === 'USD'
+                          ? 'border-orange-600 bg-gradient-to-r from-orange-600 to-amber-500 text-white'
+                          : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                      }`}
+                    >
+                      دالر
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowUsdOption(true);
+                        update('currency', 'USD');
+                      }}
+                      className="flex-1 rounded-xl border border-gray-300 bg-white px-3 py-3 text-sm font-bold text-gray-700 transition-colors hover:bg-gray-50"
+                    >
+                      افزودن دالر
+                    </button>
+                  )}
                 </div>
               </FormField>
 
-              <FormField label="نرخ تبادل" required>
-                <input type="number" step="0.01" min="0.01" value={form.exchange_rate}
-                  onChange={(e) => update('exchange_rate', e.target.value)}
-                  placeholder="65"
-                  className="form-input text-center" dir="ltr" required />
-              </FormField>
+              {form.currency === 'USD' && (
+                <FormField label="نرخ تبادل" required>
+                  <input type="number" step="0.01" min="0.01" value={form.exchange_rate}
+                    onChange={(e) => update('exchange_rate', e.target.value)}
+                    placeholder="65"
+                    className="form-input text-center" dir="ltr" required />
+                </FormField>
+              )}
             </div>
 
             {form.unit_price && form.qty_sold && (
@@ -3088,9 +3549,12 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
                     {totalPrice.toLocaleString()} <span className="text-sm">{form.currency}</span>
                   </span>
                 </div>
-                <div className="text-[11px] text-gray-600 font-bold pt-2 border-t border-gray-300">
-                  معادل: {totalConv.afn.toLocaleString()} AFN / $ {totalConv.usd.toLocaleString()} USD
-                </div>
+                {totalConv && (
+                  <div className="space-y-1 border-t border-gray-300 pt-2 text-[11px] font-bold text-gray-600">
+                    <div>معادل افغانی: {totalConv.afn.toLocaleString()} AFN</div>
+                    <div>معادل دالر: $ {totalConv.usd.toLocaleString()} USD</div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -3109,7 +3573,7 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
                   return (
                     <button type="button" key={v} onClick={() => update('payment_type', v)}
                       className={`flex flex-col items-center gap-1 py-3 px-2 rounded-xl border-2 font-bold transition-all ${
-                        active ? 'border-orange-500 bg-orange-500 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                        active ? 'border-orange-600 bg-gradient-to-r from-orange-600 to-amber-500 text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
                       }`}>
                       <Icon size={18} />
                       <span className="text-sm">{label}</span>
@@ -3168,7 +3632,7 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
             <button
               type="button"
               onClick={addDraftToItems}
-              className="mt-4 w-full bg-white border-2 border-dashed border-orange-500 hover:bg-orange-50 text-orange-600 font-bold py-3 rounded-xl transition-all flex items-center justify-center gap-2 text-sm"
+              className="mt-4 w-full rounded-xl border border-amber-400 bg-amber-50 py-3 text-sm font-bold text-amber-800 transition-colors hover:bg-amber-100 flex items-center justify-center gap-2"
             >
               <Plus size={16} /> افزودن به فاکتور
             </button>
@@ -3176,7 +3640,7 @@ function SaleFormModal({ customers, products, onClose, onSaved }) {
 
           <div className="flex items-center gap-3 pt-3 border-t border-gray-300 sticky bottom-0 bg-white">
             <button type="submit" disabled={loading}
-              className="flex-1 bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-70">
+              className="flex-1 rounded-xl bg-gradient-to-r from-orange-600 to-amber-500 py-3 font-bold text-white shadow-sm transition-all flex items-center justify-center gap-2 hover:from-orange-700 hover:to-amber-600 disabled:opacity-70">
               {loading ? (
                 <><Loader2 size={18} className="animate-spin" /> در حال ثبت...</>
               ) : (

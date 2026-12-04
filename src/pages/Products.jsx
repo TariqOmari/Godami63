@@ -1713,6 +1713,7 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
     supplier_id: '',
     name: '',
     barcode: '',
+    sale_mode: 'wholesale',
     module_name: '',
     sub_module_name: '',
     sub_module_qty: '',
@@ -1747,6 +1748,7 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
           supplier_id: editProduct.supplier_id || '',
           name: editProduct.name || '',
           barcode: editProduct.barcode || '',
+          sale_mode: editProduct.sale_mode || (editProduct.sub_module_name ? 'both' : 'wholesale'),
           module_name: editProduct.module_name || '',
           sub_module_name: editProduct.sub_module_name || '',
           sub_module_qty: editProduct.sub_module_qty || '',
@@ -1817,6 +1819,9 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
     const e = {};
     if (!form.name.trim()) e.name = ['نام محصول الزامی است'];
     if (!form.module_name.trim()) e.module_name = ['نام واحد اصلی الزامی است'];
+    if (form.sale_mode === 'both' && !form.sub_module_name.trim()) {
+      e.sub_module_name = ['برای فروش عمده و پرچون، واحد پرچون الزامی است'];
+    }
     if (form.price === '' || Number(form.price) < 0) e.price = ['قیمت الزامی است'];
     if (form.currency === 'USD' && (!form.exchange_rate || Number(form.exchange_rate) <= 0)) {
       e.exchange_rate = ['نرخ تبادل الزامی است'];
@@ -1904,8 +1909,15 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
       Object.entries({ ...persisted, supplier_id: supplierId }).forEach(([k, v]) => {
         if (v !== '' && v !== null && v !== undefined) fd.append(k, v);
       });
-      if (!form.sub_module_name) { fd.delete('sub_module_name'); fd.delete('sub_module_qty'); }
-      if (!form.sub_sub_module_name) { fd.delete('sub_sub_module_name'); fd.delete('sub_sub_module_qty'); }
+      fd.set('sale_mode', form.sale_mode);
+      if (!form.sub_module_name) {
+        fd.set('sub_module_name', '');
+        fd.set('sub_module_qty', '1');
+      }
+      if (!form.sub_sub_module_name) {
+        fd.set('sub_sub_module_name', '');
+        fd.set('sub_sub_module_qty', '1');
+      }
       fd.append('qty', Math.max(1, parseInt(cartonQty, 10) || 1));
 
       try {
@@ -1961,6 +1973,7 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
         Object.entries({ ...persisted, supplier_id: supplierId }).forEach(([k, v]) => {
           if (v !== '' && v !== null && v !== undefined) fd.append(k, v);
         });
+        fd.set('sale_mode', it.form.sale_mode);
         if (!it.form.sub_module_name) { fd.delete('sub_module_name'); fd.delete('sub_module_qty'); }
         if (!it.form.sub_sub_module_name) { fd.delete('sub_sub_module_name'); fd.delete('sub_sub_module_qty'); }
         fd.append('qty', it.cartonQty);
@@ -2167,6 +2180,46 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
 
             {/* UNITS — COLLAPSIBLE */}
             <div className="bg-white border border-gray-200 rounded-xl p-3 space-y-2">
+              <div className="space-y-2">
+                <h5 className="text-xs font-bold text-gray-800">روش فروش محصول</h5>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: 'wholesale', label: 'عمده' },
+                    { value: 'retail', label: 'پرچون' },
+                    { value: 'both', label: 'هر دو' },
+                  ].map(option => (
+                    <label
+                      key={option.value}
+                      className={`flex cursor-pointer items-center justify-center gap-2 rounded-lg border-2 px-2 py-2 text-xs font-bold transition-colors ${
+                        form.sale_mode === option.value
+                          ? 'border-orange-500 bg-orange-50 text-orange-700'
+                          : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="product-sale-mode"
+                        value={option.value}
+                        checked={form.sale_mode === option.value}
+                        onChange={() => {
+                          update('sale_mode', option.value);
+                          setShowSubUnit(option.value === 'both');
+                        }}
+                        className="accent-orange-500"
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+                </div>
+                <p className="text-[10px] text-gray-500">
+                  {form.sale_mode === 'both'
+                    ? 'واحد اصلی برای عمده و زیرواحد برای پرچون است.'
+                    : form.sale_mode === 'retail' && form.sub_module_name
+                      ? `این محصول فقط پرچون است؛ ${form.sub_module_name} به‌عنوان واحد فروش پرچون استفاده می‌شود.`
+                      : `این محصول فقط به شکل ${form.sale_mode === 'retail' ? 'پرچون' : 'عمده'} فروخته می‌شود و یک واحد کافی است.`}
+                </p>
+              </div>
+
               <div className="flex items-center justify-between">
                 <h5 className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
                   <Layers size={13} className="text-slate-600" /> واحدها
@@ -2184,7 +2237,13 @@ function BillForm({ editProduct, suppliers, onClose, onSaved }) {
                 </FormField>
               </div>
 
-              {!showSubUnit ? (
+              {form.sale_mode !== 'both' ? (
+                <p className="rounded-lg bg-gray-50 px-3 py-2 text-[10px] text-gray-500">
+                  {form.sale_mode === 'retail' && form.sub_module_name
+                    ? `واحد ${form.sub_module_name} برای فروش پرچون استفاده می‌شود.`
+                    : `واحد اصلی برای فروش ${form.sale_mode === 'retail' ? 'پرچون' : 'عمده'} استفاده می‌شود.`}
+                </p>
+              ) : !showSubUnit ? (
                 <button type="button" onClick={() => setShowSubUnit(true)}
                   className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-gray-50 hover:bg-gray-100 border border-dashed border-gray-300 text-gray-600 text-[11px] font-bold transition-colors">
                   <Plus size={12} /> افزودن زیر واحد
